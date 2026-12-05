@@ -4377,14 +4377,14 @@ def home():
 
 @app.get("/app")
 def web_app():
-    """Homebase on a laptop: the same family, map, chat and calls in a browser."""
-    return send_from_directory(os.path.join(BASE, "static", "web"), "index.html")
+    """Opal on a laptop (or any browser): the whole family app."""
+    return send_from_directory(os.path.join(BASE, "static", "opal"), "index.html")
 
 
 @app.get("/sw.js")
 def service_worker():
     """The offline worker lives at the root so it can cover the whole site."""
-    resp = send_from_directory(os.path.join(BASE, "static", "web"), "sw.js", mimetype="text/javascript")
+    resp = send_from_directory(os.path.join(BASE, "static", "opal"), "sw.js", mimetype="text/javascript")
     resp.headers["Service-Worker-Allowed"] = "/"
     resp.headers["Cache-Control"] = "no-cache"
     return resp
@@ -4392,7 +4392,7 @@ def service_worker():
 
 @app.get("/manifest.webmanifest")
 def web_manifest():
-    return send_from_directory(os.path.join(BASE, "static", "web"), "manifest.webmanifest", mimetype="application/manifest+json")
+    return send_from_directory(os.path.join(BASE, "static", "opal"), "manifest.webmanifest", mimetype="application/manifest+json")
 
 
 @app.get("/update")
@@ -4844,7 +4844,7 @@ def health():
 
 @app.after_request
 def fresh_web_client(resp):
-    if request.path == "/app" or request.path.startswith("/static/web/"):
+    if request.path == "/app" or request.path.startswith("/static/opal/"):
         resp.headers["Cache-Control"] = "no-cache"
     return resp
 

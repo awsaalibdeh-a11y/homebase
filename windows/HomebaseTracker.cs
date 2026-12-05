@@ -138,7 +138,7 @@ class RingWindow : Form
     {
         AutoScaleDimensions = new SizeF(96f, 96f); AutoScaleMode = AutoScaleMode.Dpi;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = true; TopMost = true; StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.White; ForeColor = Color.FromArgb(23, 23, 26); Width = 420; Height = 330; Text = "Mellow call";
+        BackColor = Color.White; ForeColor = Color.FromArgb(23, 23, 26); Width = 420; Height = 330; Text = "Opal call";
         Label top = new Label { Text = urgent ? "URGENT HOMEBASE CALL" : "HOMEBASE CALL", Left = 0, Top = 22, Width = 420, Height = 22, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(110, 110, 120), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
         Label who = new Label { Text = name, Left = 10, Top = 100, Width = 400, Height = 48, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Emoji", 22f, FontStyle.Bold) };
         Label sub = new Label { Text = "is calling you…", Left = 0, Top = 150, Width = 420, Height = 26, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(98, 98, 107), Font = new Font("Segoe UI", 11f) };
@@ -189,7 +189,7 @@ static class Native
 
 class App : ApplicationContext
 {
-    public const int Build = 27;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
+    public const int Build = 28;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
     const string DefaultServer = "https://homebase-family.onrender.com";
     const int ActiveSeconds = 150;
     static readonly string Dir = Environment.GetEnvironmentVariable("HB_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Homebase");
@@ -270,10 +270,10 @@ class App : ApplicationContext
                     foreach (Process other in Process.GetProcessesByName("HomebaseTracker"))
                         if (other.Id != Process.GetCurrentProcess().Id) { try { other.Kill(); other.WaitForExit(4000); } catch { } }
                 try { created = mx.WaitOne(8000); } catch (AbandonedMutexException) { created = true; }
-                if (!created) { if (args.Length == 0) MessageBox.Show("Mellow screen time is already running. Look for its icon near the clock.", "Mellow"); return; }
+                if (!created) { if (args.Length == 0) MessageBox.Show("Mellow screen time is already running. Look for its icon near the clock.", "Opal"); return; }
             }
             try { Application.Run(new App(args)); }
-            catch (Exception e) { Log("fatal: " + e); MessageBox.Show("Something went wrong:\n\n" + e.Message + "\n\nDetails are in " + LogFile, "Mellow screen time"); }
+            catch (Exception e) { Log("fatal: " + e); MessageBox.Show("Something went wrong:\n\n" + e.Message + "\n\nDetails are in " + LogFile, "Opal"); }
         }
     }
 
@@ -295,15 +295,15 @@ class App : ApplicationContext
             if (code == null) code = AskForCode();
             if (code == null) Environment.Exit(0);
             string err = Claim(code);
-            if (err != null) { MessageBox.Show(err, "Mellow screen time"); Environment.Exit(1); }
+            if (err != null) { MessageBox.Show(err, "Opal"); Environment.Exit(1); }
             Install();
         }
         else if (code != null)
         {
             string err = Claim(code);                                          // running it again with a code adds another person
-            if (err != null) MessageBox.Show(err, "Mellow screen time"); else { Install(); }
+            if (err != null) MessageBox.Show(err, "Opal"); else { Install(); }
         }
-        if (profiles.Count > 0 && !Test && LastShownBuild() < 24) Install();
+        if (profiles.Count > 0 && !Test && LastShownBuild() < 28) Install();            // b28 re-registers the watchdog task (the old one stored a quoted path that never ran)
         sync = new Control(); sync.CreateControl(); IntPtr force = sync.Handle;
         if (profiles.Count > 1) PickPerson(false);                              // two kids, one laptop: ask who is sitting down
         LoadToday(); LoadCustom();
@@ -324,7 +324,7 @@ class App : ApplicationContext
         Toast.Choose("Who is using this computer?", "So the right person is counted and locked.", 30, names.ToArray(), delegate (int i)
         {
             if (i < profiles.Count) { if (profiles[i] != cur) Switch(profiles[i]); return; }
-            string c = AskForCode(); if (c != null) { string err = Claim(c); if (err != null) MessageBox.Show(err, "Mellow screen time"); else PickPerson(false); }
+            string c = AskForCode(); if (c != null) { string err = Claim(c); if (err != null) MessageBox.Show(err, "Opal"); else PickPerson(false); }
         });
     }
 
@@ -332,15 +332,15 @@ class App : ApplicationContext
     {
         lock (apps) { if (dirty) { Send(); } SaveToday(); cur = p; apps.Clear(); dirty = false; cursor = -1; told.Clear(); pointsText = ""; nextText = ""; lastFamily = DateTime.MinValue; LoadToday(); }
         SaveConfig();
-        Say("Mellow", p.Name + " is using this computer.", 4, null, null);
+        Say("Opal", p.Name + " is using this computer.", 4, null, null);
     }
 
     // ---------- the window that asks for the code
     string AskForCode()
     {
-        Form f = new Form { Text = "Mellow screen time", Width = 420, Height = 290, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterScreen, MaximizeBox = false, MinimizeBox = false, BackColor = Color.FromArgb(18, 18, 20), ForeColor = Color.FromArgb(236, 236, 240), Font = new Font("Segoe UI", 10f) };
+        Form f = new Form { Text = "Opal", Width = 420, Height = 290, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterScreen, MaximizeBox = false, MinimizeBox = false, BackColor = Color.FromArgb(18, 18, 20), ForeColor = Color.FromArgb(236, 236, 240), Font = new Font("Segoe UI", 10f) };
         Label title = new Label { Text = "Link this computer to Mellow", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Left = 24, Top = 18, Width = 360, Height = 30 };
-        Label help = new Label { Text = "In Mellow open Menu, then Screen time, then \"Get the Windows tracker\". Type the 6 digits you see there.", Left = 24, Top = 56, Width = 360, Height = 50, ForeColor = Color.FromArgb(160, 160, 170) };
+        Label help = new Label { Text = "In Opal open Kids, tap Computers, then \"Get a link code\". Type the 6 digits you see there.", Left = 24, Top = 56, Width = 360, Height = 50, ForeColor = Color.FromArgb(160, 160, 170) };
         TextBox box = new TextBox { Left = 24, Top = 112, Width = 360, MaxLength = 6, Font = new Font("Consolas", 22f, FontStyle.Bold), TextAlign = HorizontalAlignment.Center, BackColor = Color.FromArgb(10, 10, 11), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
         Label note = new Label { Text = "It counts only time spent playing or watching, and your family can see exactly the same numbers.", Left = 24, Top = 160, Width = 360, Height = 40, ForeColor = Color.FromArgb(130, 130, 140), Font = new Font("Segoe UI", 8.5f) };
         Button ok = new Button { Text = "Link this computer", Left = 24, Top = 208, Width = 360, Height = 36, BackColor = Color.FromArgb(230, 184, 102), ForeColor = Color.FromArgb(27, 19, 6), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 10f, FontStyle.Bold), DialogResult = DialogResult.OK };
@@ -444,11 +444,19 @@ class App : ApplicationContext
     // starts the tracker every 15 minutes if it is not running. With --ensure a running copy is left alone.
     static void Watchdog(bool on)
     {
+        // The task's program must be stored WITHOUT quotes: schtasks /TR "\"path\" --ensure" saved a quoted path that Windows
+        // then could not find (0x80070002), so the watchdog never ran. PowerShell's task cmdlets keep the path and the
+        // argument apart. The old "Opal" task is removed either way.
         try
         {
-            string a = on ? "/Create /F /SC MINUTE /MO 15 /TN \"Mellow screen time\" /TR \"\\\"" + Installed + "\\\" --ensure\"" : "/Delete /F /TN \"Mellow screen time\"";
-            using (Process p = Process.Start(new ProcessStartInfo("schtasks.exe", a) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }))
-            { p.WaitForExit(10000); if (on && p.ExitCode != 0) Log("watchdog: " + p.StandardError.ReadToEnd().Trim()); }
+            string ps = "Unregister-ScheduledTask -TaskName 'Mellow screen time' -Confirm:$false -ErrorAction SilentlyContinue; "
+                + (on ? "$a = New-ScheduledTaskAction -Execute '" + Installed.Replace("'", "''") + "' -Argument '--ensure' -WorkingDirectory '" + Dir.Replace("'", "''") + "'; "
+                      + "$t = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15); "
+                      + "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 0); "
+                      + "Register-ScheduledTask -TaskName 'Opal screen time' -Action $a -Trigger $t -Settings $s -Force | Out-Null"
+                   : "Unregister-ScheduledTask -TaskName 'Opal screen time' -Confirm:$false -ErrorAction SilentlyContinue");
+            using (Process p = Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command \"" + ps + "\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }))
+            { p.WaitForExit(20000); string e2 = p.StandardError.ReadToEnd().Trim(); if (on && e2.Length > 0) Log("watchdog: " + e2); }
         }
         catch (Exception e) { Log("watchdog: " + e.Message); }
     }
@@ -470,11 +478,11 @@ class App : ApplicationContext
     }
     static void Remove(bool ask)
     {
-        if (ask && MessageBox.Show("Take Mellow screen time off this computer?", "Mellow", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        if (ask && MessageBox.Show("Take Mellow screen time off this computer?", "Opal", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run", true)) if (k != null) k.DeleteValue("HomebaseTracker", false); } catch { }
         Watchdog(false);
         try { File.Delete(ConfigFile); foreach (string f in Directory.GetFiles(Dir, "today_*.txt")) File.Delete(f); } catch { }
-        if (ask) MessageBox.Show("Done. Mellow screen time is removed from this computer.", "Mellow");
+        if (ask) MessageBox.Show("Done. Mellow screen time is removed from this computer.", "Opal");
     }
 
     // ---------- the icon near the clock (always visible: nothing is hidden)
@@ -504,8 +512,8 @@ class App : ApplicationContext
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("Remove from this computer", null, delegate { Remove(true); Quit(); });
         m.Opening += delegate { quiet.Text = DateTime.Now < quietUntil ? "Turn pop-ups back on" : "Pause everyday pop-ups for 1 hour"; grounded.Text = groundedNow.Count == 0 ? "Grounded apps: none" : "Grounded: " + string.Join(", ", groundedNow.ToArray()); who.Text = cur == null ? "Mellow screen time is on" : "Counting for " + cur.Name; pts.Text = pointsText; pts.Visible = pointsText != ""; nextp.Text = nextText; nextp.Visible = nextText != ""; today.Text = "Today: " + Duration(Total()) + " playing or watching"; };
-        tray = new NotifyIcon { Icon = MellowIcon(), Text = "Mellow", Visible = true, ContextMenuStrip = m };
-        tray.DoubleClick += delegate { Say("Mellow" + (cur == null ? "" : " - " + cur.Name), nowDoing + "\nToday: " + Duration(Total()) + " playing or watching", 9, "Open Mellow", delegate { Open("/app"); }); };
+        tray = new NotifyIcon { Icon = MellowIcon(), Text = "Opal", Visible = true, ContextMenuStrip = m };
+        tray.DoubleClick += delegate { Say("Opal" + (cur == null ? "" : " - " + cur.Name), nowDoing + "\nToday: " + Duration(Total()) + " playing or watching", 9, "Open Mellow", delegate { Open("/app"); }); };
         tray.BalloonTipClicked += delegate { Open(pendingOpen ?? "/app"); pendingOpen = null; };
     }
     // what the tray menu shows besides screen time: my points to spend and the next family plan (refreshed every few minutes, never blocks the loop)
@@ -582,7 +590,7 @@ class App : ApplicationContext
         try { if (File.Exists(Installed)) File.Move(Installed, Installed + ".old"); } catch (Exception e) { Log("update rename: " + e.Message); }
         File.Move(tmp, Installed);
         Log("updated from build " + Build + " to " + d["build"]);
-        Say("Mellow updated", "Now on the newest version.", 6, null, null);
+        Say("Opal updated", "Now on the newest version.", 6, null, null);
         Process.Start(Installed);                                                          // the new copy takes over from this one
         stopping = true; Thread.Sleep(600); Quit();
     }
@@ -592,7 +600,7 @@ class App : ApplicationContext
     void AddCustom(string cat)
     {
         string n = (lastFgName ?? "").ToLower();
-        if (n == "" || n == "homebasetracker" || n == "explorer") { Say("Mellow", "Open the game or video first, then pick this from the tray menu.", 8, null, null); return; }
+        if (n == "" || n == "homebasetracker" || n == "explorer") { Say("Opal", "Open the game or video first, then pick this from the tray menu.", 8, null, null); return; }
         CustomPicks[n] = new[] { lastFgName, cat };
         try { File.WriteAllLines(CustomFile, CustomPicks.Select(kv => kv.Key + "|" + kv.Value[0] + "|" + kv.Value[1]).ToArray()); } catch { }
         Say("Got it", lastFgName + " will now count as " + (cat == "play" ? "playing" : "watching") + " on this computer.", 8, null, null);
@@ -662,7 +670,7 @@ class App : ApplicationContext
 
     static bool BrowserHasHomebaseOpen()
     {
-        try { foreach (Process p in Process.GetProcesses()) { try { if (Array.IndexOf(Browsers, p.ProcessName.ToLower()) >= 0) { string t = (p.MainWindowTitle ?? "").Trim(); if (t == "Mellow" || t.StartsWith("Mellow - ")) return true; } } catch { } } } catch { }
+        try { foreach (Process p in Process.GetProcesses()) { try { if (Array.IndexOf(Browsers, p.ProcessName.ToLower()) >= 0) { string t = (p.MainWindowTitle ?? "").Trim(); if (t == "Opal" || t.StartsWith("Opal - ")) return true; } } catch { } } } catch { }
         return false;
     }
 
@@ -683,9 +691,9 @@ class App : ApplicationContext
     {
         if (cur == null) return;
         string gone = cur.Name; profiles.Remove(cur);
-        if (profiles.Count == 0) { Say("Mellow", "This computer was removed from Mellow."); Remove(false); Quit(); return; }
+        if (profiles.Count == 0) { Say("Opal", "This computer was removed from Opal."); Remove(false); Quit(); return; }
         cur = profiles[0]; apps.Clear(); dirty = false; cursor = -1; pointsText = ""; nextText = ""; lastFamily = DateTime.MinValue; LoadToday(); SaveConfig();
-        Say("Mellow", gone + " was removed from this computer. Now counting for " + cur.Name + ".");
+        Say("Opal", gone + " was removed from this computer. Now counting for " + cur.Name + ".");
     }
 
     // ---------- the loop: lock, nudges, grounded apps, counting
@@ -742,7 +750,7 @@ class App : ApplicationContext
                             {
                                 if (kind == "sos") { Important("\U0001F6A8 " + from + " needs help", body, 20); try { SystemSounds.Hand.Play(); } catch { } }
                                 else if (kind == "pickup") { Important("\U0001F697 " + from + " needs a pickup", body, 20); try { SystemSounds.Exclamation.Play(); } catch { } }
-                                else if (from == "Mellow" || from == "Homebase") Important("\U0001F4E2 Announcement", body, 12);
+                                else if (from == "Opal" || from == "Homebase") Important("\U0001F4E2 Announcement", body, 12);
                                 else { Say(from, body); try { SystemSounds.Asterisk.Play(); } catch { } }
                             }
                         }

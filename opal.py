@@ -302,8 +302,8 @@ def register(core):
                 highlights.append(f"🌿 {k['name']}'s calmest day was {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][calm[1]]} ({calm[0] // 60} min)")
         if places:
             top = max(places.items(), key=lambda x: x[1])
-            highlights.append(f"📍 Most visited: {top[0]} ({top[1]} times)")
-        highlights.append(f"💬 {chat} messages in the family chat")
+            highlights.append(f"📍 Most visited: {top[0]} ({top[1]} {'time' if top[1] == 1 else 'times'})")
+        highlights.append(f"💬 {chat} {'message' if chat == 1 else 'messages'} in the family chat")
         return {"week": week, "days": days, "screen": screen, "jobs": {str(k): v for k, v in jobs.items()}, "names": {str(k): v for k, v in names.items()},
                 "moods": {str(k): sum(v) / len(v) for k, v in moods.items() if v}, "places": places, "chat": chat, "highlights": highlights}
 
