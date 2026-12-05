@@ -1,0 +1,440 @@
+"""Opal's three big features, on top of the family server in app.py.
+
+  Smart routines   if this, then that, for the family: "when Lina arrives at School, pause games",
+                   "every school night at 21:30 lock Zain's devices for an hour", "when Omar leaves Work, tell me".
+  Opal assistant   ask in plain words: "where is Zain?", "what did I miss in the chat?", "remind Lina at 5 to practise".
+                   It answers from the family's own data and can set reminders, jobs, plans and messages for you.
+  Weekly report    every Sunday a story of the week: screen time per child per day, moods, jobs done, places, highlights.
+
+Routines and reminders run from app.housekeeping() (every 15 s). Nothing here is silent: every routine that fires,
+every reminder and every action the assistant takes leaves a line in the family chat."""
+
+import datetime
+import json
+import os
+import time
+
+import requests
+from flask import g, jsonify, request
+from sqlalchemy import Column, Float, Integer, String, Table, Text
+
+TRIGGERS = ("arrive", "leave", "time", "limit")          # arrive/leave a place, a time of day, a child reaching their daily limit
+ACTIONS = ("pause_games", "lock", "notify", "message")
+
+
+def register(core):
+    app, db = core.app, core.db
+    select, insert, update, delete = core.select, core.insert, core.update, core.delete
+    need, parent_only, err, clean = core.need, core.parent_only, core.err, core.clean
+
+    routines = Table("opal_routines", db.meta,
+        Column("id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("created_by", Integer),
+        Column("name", String(80)), Column("trigger", Text), Column("action", Text), Column("enabled", Integer, default=1),
+        Column("last_run", Float, default=0), Column("runs", Integer, default=0), Column("created", Float), extend_existing=True)
+    reminders = Table("opal_reminders", db.meta,
+        Column("id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("member_id", Integer, index=True),
+        Column("by_id", Integer), Column("text", String(200)), Column("at", Float, index=True), Column("done", Integer, default=0), extend_existing=True)
+    reports = Table("opal_reports", db.meta,
+        Column("id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("week", String(10)),
+        Column("data", Text), Column("created", Float), extend_existing=True)
+    db.meta.create_all(db.engine, tables=[routines, reminders, reports])
+
+    def members(fid):
+        return core.family_members(fid)
+
+    def local_now(m):
+        return datetime.datetime.utcfromtimestamp(time.time() - (m.get("tz_offset") or 0) * 60)
+
+    def fmt_clock(ts, m):
+        return time.strftime("%H:%M", time.gmtime(ts - (m.get("tz_offset") or 0) * 60))
+
+    # ---------------------------------------------------------------- routines
+    def routine_view(r):
+        return {"id": r["id"], "name": r["name"], "trigger": json.loads(r["trigger"] or "{}"), "action": json.loads(r["action"] or "{}"),
+                "enabled": bool(r["enabled"]), "last_run": r["last_run"], "runs": r["runs"]}
+
+    def check_trigger(t, fid):
+        kind = t.get("kind")
+        if kind not in TRIGGERS:
+            return "Pick when it should happen."
+        ids = {m["id"] for m in members(fid)}
+        if kind in ("arrive", "leave", "limit") and t.get("member") not in ids and t.get("member") != 0:
+            return "Pick who it is about."
+        if kind in ("arrive", "leave"):
+            p = db.one(select(db.places).where(db.places.c.id == t.get("place"), db.places.c.family_id == fid)) if str(t.get("place", "")).isdigit() else None
+            if not p:
+                return "Pick a place."
+        if kind == "time":
+            hm = str(t.get("at") or "")
+            if len(hm) != 5 or hm[2] != ":" or not hm.replace(":", "").isdigit() or int(hm[:2]) > 23 or int(hm[3:]) > 59:
+                return "Pick a time like 21:30."
+            if not isinstance(t.get("days"), list) or not t["days"] or any(d not in range(7) for d in t["days"]):
+                return "Pick at least one day."
+        return ""
+
+    def check_action(a, fid):
+        kind = a.get("kind")
+        if kind not in ACTIONS:
+            return "Pick what should happen."
+        ids = {m["id"]: m for m in members(fid)}
+        if kind in ("pause_games", "lock"):
+            target = ids.get(a.get("member"))
+            if not target or target["role"] != "child":
+                return "Pick a child."
+            if not 5 <= int(a.get("minutes") or 0) <= 240:
+                return "Between 5 minutes and 4 hours."
+        if kind in ("notify", "message"):
+            if not clean(a.get("text"), 200):
+                return "Write what it should say."
+            if kind == "notify" and a.get("to") not in ids:
+                return "Pick who to tell."
+        return ""
+
+    @app.get("/api/routines")
+    @need
+    def list_routines():
+        rows = db.many(select(routines).where(routines.c.family_id == g.m["family_id"]).order_by(routines.c.id))
+        return jsonify(routines=[routine_view(r) for r in rows])
+
+    @app.post("/api/routines")
+    @parent_only
+    def add_routine():
+        b = request.get_json(silent=True) or {}
+        t, a = b.get("trigger") or {}, b.get("action") or {}
+        for problem in (check_trigger(t, g.m["family_id"]), check_action(a, g.m["family_id"])):
+            if problem:
+                return err(problem)
+        name = clean(b.get("name"), 80) or describe(t, a, g.m["family_id"])
+        rid = db.run(insert(routines).values(family_id=g.m["family_id"], created_by=g.m["id"], name=name, trigger=json.dumps(t), action=json.dumps(a), created=time.time()))
+        core.say(g.m["family_id"], g.m["id"], f"{g.m['name']} added a routine: {name}")
+        return jsonify(ok=True, id=rid, name=name)
+
+    @app.post("/api/routines/<int:rid>")
+    @parent_only
+    def toggle_routine(rid):
+        r = db.one(select(routines).where(routines.c.id == rid, routines.c.family_id == g.m["family_id"]))
+        if not r:
+            return err("Not found.", 404)
+        on = bool((request.get_json(silent=True) or {}).get("enabled"))
+        db.run(update(routines).where(routines.c.id == rid).values(enabled=1 if on else 0))
+        return jsonify(ok=True, enabled=on)
+
+    @app.delete("/api/routines/<int:rid>")
+    @parent_only
+    def delete_routine(rid):
+        db.run(delete(routines).where(routines.c.id == rid, routines.c.family_id == g.m["family_id"]))
+        return jsonify(ok=True)
+
+    def who(mid, fid):
+        for m in members(fid):
+            if m["id"] == mid:
+                return m
+        return None
+
+    def describe(t, a, fid):
+        m, place = who(t.get("member"), fid), None
+        if t.get("kind") in ("arrive", "leave"):
+            place = db.one(select(db.places).where(db.places.c.id == t.get("place")))
+        days = t.get("days") or []
+        when = {"arrive": f"When {m['name'] if m else 'anyone'} arrives at {place['name'] if place else 'a place'}",
+                "leave": f"When {m['name'] if m else 'anyone'} leaves {place['name'] if place else 'a place'}",
+                "limit": f"When {m['name'] if m else 'a child'} reaches their daily limit",
+                "time": f"At {t.get('at')} on {'every day' if len(days) == 7 else 'school nights' if sorted(days) == [0, 1, 2, 3, 6] else 'weekdays' if sorted(days) == [0, 1, 2, 3, 4] else ', '.join('Mon Tue Wed Thu Fri Sat Sun'.split()[d] for d in sorted(days))}"}[t.get("kind")]
+        target = who(a.get("member"), fid) or who(a.get("to"), fid)
+        then = {"pause_games": f"pause {target['name'] if target else ''}'s games for {a.get('minutes')} min",
+                "lock": f"lock {target['name'] if target else ''}'s devices for {a.get('minutes')} min",
+                "notify": f"tell {target['name'] if target else 'someone'}", "message": "post in the family chat"}[a.get("kind")]
+        return f"{when}, {then}"[:80]
+
+    GAMES = ["roblox", "minecraft", "fortnite", "youtube", "tiktok", "brawl stars", "clash royale", "among us", "steam", "epic games", "valorant", "league of legends", "pubg", "free fire", "netflix"]
+
+    def run_action(r, a, fid, why):
+        owner = who(r["created_by"], fid) or {"id": 0, "name": "Opal", "family_id": fid}
+        kind = a.get("kind")
+        if kind == "pause_games":
+            target = who(a.get("member"), fid)
+            if target:
+                core.make_blocks(owner, target, GAMES, int(a.get("minutes") or 30))
+        elif kind == "lock":
+            target = who(a.get("member"), fid)
+            now = time.time()
+            if target and not core.active_lock(target, now):
+                until = now + min(240, int(a.get("minutes") or 30)) * 60
+                db.run(insert(db.locks).values(member_id=target["id"], by_id=owner["id"], family_id=fid, start=now, until=until, reason=f"Routine: {r['name']}"[:120]))
+                core.push_family(fid, "member", {"id": target["id"], "lock": {"until": until}})
+        elif kind == "notify":
+            to = who(a.get("to"), fid)
+            if to:
+                core.say(fid, owner["id"], f"🔔 {clean(a.get('text'), 200)}", to_id=to["id"])
+                core.push(to["id"], "opal", {"name": "Opal", "text": clean(a.get("text"), 200)})
+        elif kind == "message":
+            core.say(fid, owner["id"], f"✨ {clean(a.get('text'), 200)}")
+            core.push_family(fid, "message", {"name": "Opal"})
+        db.run(update(routines).where(routines.c.id == r["id"]).values(last_run=time.time(), runs=(r["runs"] or 0) + 1))
+        core.say(fid, owner["id"], f"⚙️ Routine ran: {r['name']} ({why})")
+        core.push_family(fid, "routine", {"id": r["id"], "name": r["name"]})
+
+    def on_place(m, place, kind):
+        """Called by app.check_places when someone arrives at or leaves a place."""
+        for r in db.many(select(routines).where(routines.c.family_id == m["family_id"], routines.c.enabled == 1)):
+            t = json.loads(r["trigger"] or "{}")
+            if t.get("kind") == kind and t.get("place") == place["id"] and t.get("member") in (0, m["id"]) and time.time() - (r["last_run"] or 0) > 120:
+                run_action(r, json.loads(r["action"] or "{}"), m["family_id"], f"{m['name']} {'arrived at' if kind == 'arrive' else 'left'} {place['name']}")
+
+    def tick():
+        """Called from app.housekeeping(): time routines, daily-limit routines, reminders, and the Sunday report."""
+        now = time.time()
+        for r in db.many(select(routines).where(routines.c.enabled == 1)):
+            t = json.loads(r["trigger"] or "{}")
+            if t.get("kind") == "time":
+                ref = (members(r["family_id"]) or [None])[0]
+                if not ref:
+                    continue
+                ln = local_now(ref)
+                if ln.weekday() in (t.get("days") or []) and ln.strftime("%H:%M") == t.get("at") and now - (r["last_run"] or 0) > 120:
+                    run_action(r, json.loads(r["action"] or "{}"), r["family_id"], f"it is {t.get('at')}")
+            elif t.get("kind") == "limit":
+                m = who(t.get("member"), r["family_id"])
+                if not m:
+                    continue
+                limit = limit_of(m)
+                if limit and core.day_total(m["id"], today(m)) >= limit * 60 and now - (r["last_run"] or 0) > 12 * 3600:
+                    run_action(r, json.loads(r["action"] or "{}"), r["family_id"], f"{m['name']} reached {limit} min")
+        for rem in db.many(select(reminders).where(reminders.c.done == 0, reminders.c.at <= now)):
+            db.run(update(reminders).where(reminders.c.id == rem["id"]).values(done=1))
+            core.say(rem["family_id"], rem["by_id"] or rem["member_id"], f"⏰ Reminder: {rem['text']}", to_id=rem["member_id"])
+            core.push(rem["member_id"], "opal", {"name": "Reminder", "text": rem["text"]})
+        weekly_tick()
+
+    def today(m):
+        return time.strftime("%Y-%m-%d", time.gmtime(time.time() - (m.get("tz_offset") or 0) * 60))
+
+    def limit_of(m):
+        return int(core.limit_of(m) or 0)
+
+    # ---------------------------------------------------------------- reminders
+    @app.get("/api/reminders")
+    @need
+    def list_reminders():
+        q = select(reminders).where(reminders.c.family_id == g.m["family_id"], reminders.c.done == 0)
+        if g.m["role"] != "parent":
+            q = q.where(reminders.c.member_id == g.m["id"])
+        return jsonify(reminders=[{"id": r["id"], "member": r["member_id"], "text": r["text"], "at": r["at"]} for r in db.many(q.order_by(reminders.c.at))])
+
+    def add_reminder(by, member_id, text, at):
+        target = who(member_id, by["family_id"])
+        if not target:
+            return "Pick who to remind."
+        if by["role"] != "parent" and target["id"] != by["id"]:
+            return "You can only set reminders for yourself."
+        if not clean(text, 200) or not (time.time() - 60 < at < time.time() + 366 * 86400):
+            return "Say what and when."
+        db.run(insert(reminders).values(family_id=by["family_id"], member_id=target["id"], by_id=by["id"], text=clean(text, 200), at=at))
+        return ""
+
+    @app.post("/api/reminders")
+    @need
+    def post_reminder():
+        b = request.get_json(silent=True) or {}
+        try:
+            at = float(b.get("at"))
+        except (TypeError, ValueError):
+            return err("When?")
+        problem = add_reminder(g.m, int(b.get("member") or g.m["id"]), b.get("text"), at)
+        return err(problem) if problem else jsonify(ok=True)
+
+    @app.delete("/api/reminders/<int:rid>")
+    @need
+    def delete_reminder(rid):
+        r = db.one(select(reminders).where(reminders.c.id == rid, reminders.c.family_id == g.m["family_id"]))
+        if not r or (g.m["role"] != "parent" and r["member_id"] != g.m["id"]):
+            return err("Not found.", 404)
+        db.run(delete(reminders).where(reminders.c.id == rid))
+        return jsonify(ok=True)
+
+    # ---------------------------------------------------------------- the weekly report
+    def week_key(ts=None):
+        d = datetime.datetime.utcfromtimestamp(ts or time.time())
+        start = d - datetime.timedelta(days=(d.weekday() + 1) % 7)            # weeks run Sunday to Saturday
+        return start.strftime("%Y-%m-%d")
+
+    def build_report(fid, week):
+        start = datetime.datetime.strptime(week, "%Y-%m-%d")
+        days = [(start + datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)]
+        t0, t1 = start.timestamp(), (start + datetime.timedelta(days=7)).timestamp()
+        fam = members(fid)
+        kids = [m for m in fam if m["role"] == "child"]
+        screen = {}
+        for k in kids:
+            if not core.perms_of(k).get("screentime", True):
+                screen[k["id"]] = {"name": k["name"], "hidden": True}
+                continue
+            rows = db.many(select(db.screentime).where(db.screentime.c.member_id == k["id"], db.screentime.c.day >= days[0], db.screentime.c.day <= days[-1]))
+            per_day = {d: 0 for d in days}
+            apps = {}
+            for r in rows:
+                per_day[r["day"]] = per_day.get(r["day"], 0) + r["sec"]
+                apps[r["label"] or r["pkg"]] = apps.get(r["label"] or r["pkg"], 0) + r["sec"]
+            screen[k["id"]] = {"name": k["name"], "emoji": k["emoji"], "days": [per_day[d] for d in days], "total": sum(per_day.values()),
+                               "top": sorted(apps.items(), key=lambda x: -x[1])[:3]}
+        chores_done = db.many(select(db.chores).where(db.chores.c.family_id == fid, db.chores.c.approved_at >= t0, db.chores.c.approved_at < t1))
+        jobs = {}
+        for c in chores_done:
+            jobs[c["done_by"]] = jobs.get(c["done_by"], 0) + 1
+        moods = {}
+        for r in db.many(select(db.moods).where(db.moods.c.family_id == fid, db.moods.c.day >= days[0], db.moods.c.day <= days[-1], db.moods.c.private == False)):  # noqa: E712
+            moods.setdefault(r["member_id"], []).append(r["mood"] or 0)
+        visits = db.many(select(db.visits).where(db.visits.c.family_id == fid, db.visits.c.at >= t0, db.visits.c.at < t1, db.visits.c.kind == "arrive"))
+        places = {}
+        for v in visits:
+            places[v["place"]] = places.get(v["place"], 0) + 1
+        msgs = db.many(select(db.messages.c.from_id, db.messages.c.kind).where(db.messages.c.family_id == fid, db.messages.c.created >= t0, db.messages.c.created < t1))
+        chat = sum(1 for x in msgs if x["kind"] != "system")
+        names = {m["id"]: m["name"] for m in fam}
+        highlights = []
+        if jobs:
+            best = max(jobs.items(), key=lambda x: x[1])
+            highlights.append(f"🏆 {names.get(best[0], 'Someone')} did the most jobs ({best[1]})")
+        for k in kids:
+            s = screen.get(k["id"]) or {}
+            if s.get("days") and any(s["days"]):
+                calm = min((v, i) for i, v in enumerate(s["days"]) if v >= 0)
+                highlights.append(f"🌿 {k['name']}'s calmest day was {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][calm[1]]} ({calm[0] // 60} min)")
+        if places:
+            top = max(places.items(), key=lambda x: x[1])
+            highlights.append(f"📍 Most visited: {top[0]} ({top[1]} times)")
+        highlights.append(f"💬 {chat} messages in the family chat")
+        return {"week": week, "days": days, "screen": screen, "jobs": {str(k): v for k, v in jobs.items()}, "names": {str(k): v for k, v in names.items()},
+                "moods": {str(k): sum(v) / len(v) for k, v in moods.items() if v}, "places": places, "chat": chat, "highlights": highlights}
+
+    @app.get("/api/report")
+    @need
+    def get_report():
+        week = request.args.get("week") or week_key(time.time() - 7 * 86400 if datetime.datetime.utcnow().weekday() != 6 else time.time())
+        if request.args.get("live") == "1":
+            week = week_key()
+        try:
+            datetime.datetime.strptime(week, "%Y-%m-%d")
+        except ValueError:
+            return err("Which week?")
+        data = build_report(g.m["family_id"], week)
+        if g.m["role"] != "parent":                                       # a child sees their own numbers and the family highlights
+            data["screen"] = {k: v for k, v in data["screen"].items() if int(k) == g.m["id"]}
+        return jsonify(data)
+
+    def weekly_tick():
+        n = datetime.datetime.utcnow()
+        if n.weekday() != 6 or n.hour < 17:                                 # Sunday evening
+            return
+        wk = week_key(time.time() - 86400)
+        for fam in db.many(select(db.families)):
+            if db.one(select(reports).where(reports.c.family_id == fam["id"], reports.c.week == wk)):
+                continue
+            try:
+                data = build_report(fam["id"], wk)
+            except Exception:
+                continue
+            db.run(insert(reports).values(family_id=fam["id"], week=wk, data=json.dumps(data), created=time.time()))
+            core.say(fam["id"], 0, "📊 Your weekly family report is ready. Open Opal → Report.")
+            core.push_family(fam["id"], "opal", {"name": "Opal", "text": "Your weekly family report is ready"})
+
+    # ---------------------------------------------------------------- the assistant
+    def context_for(m):
+        fid, now = m["family_id"], time.time()
+        fam = members(fid)
+        places = {p["id"]: p for p in db.many(select(db.places).where(db.places.c.family_id == fid))}
+        lines = [f"Today is {local_now(m).strftime('%A %d %B %Y, %H:%M')} for {m['name']} (a {m['role']})."]
+        for x in fam:
+            v = core.member_view(x, m)
+            where = ""
+            if v.get("location"):
+                inside = [places[s["place_id"]]["name"] for s in db.many(select(db.place_state).where(db.place_state.c.member_id == x["id"], db.place_state.c.inside == 1)) if s["place_id"] in places]
+                ago = int((now - (v["location"].get("at") or now)) // 60)
+                where = f"at {', '.join(inside)}" if inside else f"seen on the map {ago} min ago, not at a saved place"
+            status = v.get("status") or {}
+            bits = [f"id {x['id']}", x["role"], where, f"battery {v['battery']}%" if (v.get("battery") or -1) >= 0 else "",
+                    f"status: {status.get('emoji', '')} {status.get('text', '')}" if status else "",
+                    f"screen time today {v['screen']['today'] // 60} min (top: {v['screen']['top']})" if v.get("screen") and not v["screen"].get("hidden") else "",
+                    "LOCKED" if v.get("lock") else "", "SOS ON" if v.get("sos") else ""]
+            lines.append(f"- {x['name']} {x['emoji']}: " + "; ".join(b for b in bits if b))
+        jobs = db.many(select(db.chores).where(db.chores.c.family_id == fid, db.chores.c.status != "approved").limit(20))
+        if jobs:
+            lines.append("Open jobs: " + "; ".join(f"{j['title']} ({j['points']} pts, {j['status']})" for j in jobs))
+        plans = db.many(select(db.plans).where(db.plans.c.family_id == fid, db.plans.c.start > now - 3600).order_by(db.plans.c.start).limit(8))
+        if plans:
+            lines.append("Coming up: " + "; ".join(f"{p['title']} on {time.strftime('%a %d %b %H:%M', time.gmtime(p['start'] - (m.get('tz_offset') or 0) * 60))}" for p in plans))
+        names = {x["id"]: x["name"] for x in fam}
+        recent = db.many(select(db.messages).where(db.messages.c.family_id == fid, db.messages.c.kind != "system", db.messages.c.to_id.in_([0, m["id"]])).order_by(db.messages.c.id.desc()).limit(40))
+        if recent:
+            lines.append("Recent family chat (newest last):")
+            for r in reversed(recent):
+                lines.append(f"  [{time.strftime('%a %H:%M', time.gmtime(r['created'] - (m.get('tz_offset') or 0) * 60))}] {names.get(r['from_id'], '?')}: {(r['body'] or '')[:160] if r['kind'] in ('text', 'heart') else '(' + r['kind'] + ')'}")
+        return "\n".join(lines)
+
+    SYSTEM = """You are Opal, the warm, brief assistant inside a family app. Answer ONLY from the family data given.
+If you don't know something, say so. Never invent locations. Keep answers under 80 words, friendly, plain.
+You can also do things. Reply as JSON: {"answer": "...", "actions": [ ... ]} where each action is one of:
+  {"type":"reminder","member":<id>,"text":"...","at":"YYYY-MM-DD HH:MM"}   (local time; a child may only remind themselves)
+  {"type":"job","member":<id or 0>,"title":"...","points":5-50}           (parents only)
+  {"type":"plan","title":"...","at":"YYYY-MM-DD HH:MM"}
+  {"type":"message","text":"..."}                                         (posts in the family chat as the person asking)
+Only add actions the person clearly asked for. Otherwise "actions": []."""
+
+    def parse_local(s, m):
+        try:
+            d = datetime.datetime.strptime(str(s), "%Y-%m-%d %H:%M")
+        except ValueError:
+            return 0
+        return (d - datetime.datetime(1970, 1, 1)).total_seconds() + (m.get("tz_offset") or 0) * 60
+
+    def do_actions(m, actions):
+        done = []
+        for a in (actions or [])[:5]:
+            t = a.get("type")
+            if t == "reminder":
+                at = parse_local(a.get("at"), m)
+                problem = add_reminder(m, int(a.get("member") or m["id"]), a.get("text"), at)
+                if not problem:
+                    target = who(int(a.get("member") or m["id"]), m["family_id"])
+                    done.append(f"⏰ Reminder for {target['name'] if target else 'you'} at {fmt_clock(at, m)}: {clean(a.get('text'), 80)}")
+            elif t == "job" and m["role"] == "parent" and clean(a.get("title"), 80):
+                to = int(a.get("member") or 0)
+                if to == 0 or who(to, m["family_id"]):
+                    db.run(insert(db.chores).values(family_id=m["family_id"], title=clean(a.get("title"), 80), points=max(5, min(50, int(a.get("points") or 10))), to_id=to, created_by=m["id"], created=time.time()))
+                    core.push_family(m["family_id"], "chores", {})
+                    done.append(f"🧹 New job: {clean(a.get('title'), 80)}")
+            elif t == "plan" and clean(a.get("title"), 60):
+                at = parse_local(a.get("at"), m)
+                if time.time() - 86400 < at < time.time() + 2 * 365 * 86400:
+                    db.run(insert(db.plans).values(family_id=m["family_id"], created_by=m["id"], title=clean(a.get("title"), 60), start=at, created=time.time(), rsvp=json.dumps({str(m["id"]): "in"})))
+                    done.append(f"📅 Plan added: {clean(a.get('title'), 60)}")
+            elif t == "message" and clean(a.get("text"), 600):
+                core.say(m["family_id"], m["id"], clean(a.get("text"), 600), kind="text")
+                core.push_family(m["family_id"], "message", {"name": m["name"]}, skip=m["id"])
+                done.append("💬 Sent to the family chat")
+        return done
+
+    @app.post("/api/opal/ask")
+    @need
+    def ask():
+        q = clean((request.get_json(silent=True) or {}).get("q"), 500)
+        if not q:
+            return err("Ask me something.")
+        if core.limited(f"opal:{g.m['id']}", 40):
+            return err("That's a lot of questions. Try again in a bit.", 429)
+        key = os.environ.get("OPENAI_API_KEY", "")
+        if not key:
+            return err("The assistant isn't switched on yet.", 503)
+        try:
+            r = requests.post("https://api.openai.com/v1/chat/completions", timeout=28, headers={"Authorization": "Bearer " + key}, json={
+                "model": os.environ.get("OPAL_MODEL", "gpt-5-mini"), "reasoning_effort": "low", "response_format": {"type": "json_object"},
+                "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": context_for(g.m) + "\n\nQuestion from " + g.m["name"] + ": " + q}]})
+            data = r.json()
+            out = json.loads(data["choices"][0]["message"]["content"])
+        except Exception:
+            return err("I couldn't think just now. Try again.", 502)
+        done = do_actions(g.m, out.get("actions"))
+        return jsonify(answer=str(out.get("answer") or "")[:900], done=done)
+
+    core.opal_on_place = on_place
+    core.opal_tick = tick

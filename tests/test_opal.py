@@ -1,0 +1,94 @@
+"""Opal: smart routines, reminders, the weekly report and the assistant (with the AI faked)."""
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+if "DATABASE_URL" not in os.environ:
+    os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(tempfile.mkdtemp(), 'opal.db')}"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import app as server  # noqa: E402
+import db  # noqa: E402
+
+
+class Opal(unittest.TestCase):
+    def setUp(self):
+        server._hits.clear()
+        self.c = server.app.test_client()
+        d = self.c.post("/api/family", json={"family": "Opal Test", "name": "Mum", "emoji": "👩"}).get_json()
+        self.mum, self.mum_id = {"Authorization": f"Bearer {d['token']}"}, d["me"]["id"]
+        code = self.c.post("/api/invite", headers=self.mum, json={"role": "child"}).get_json()["code"]
+        k = self.c.post("/api/join", json={"code": code, "name": "Sam", "emoji": "🧒"}).get_json()
+        self.kid, self.kid_id = {"Authorization": f"Bearer {k['token']}"}, k["me"]["id"]
+        self.c.post("/api/places", headers=self.mum, json={"name": "School", "emoji": "🏫", "lat": 51.5, "lng": -0.12, "radius": 150})
+        self.school = next(p for p in self.c.get("/api/family", headers=self.mum).get_json().get("places", []) or [{"id": 0}] if p.get("name") == "School") if False else None
+        rows = db.many(db.select(db.places).where(db.places.c.name == "School"))
+        self.school = rows[-1]["id"]
+
+    def chat(self):
+        return [m["body"] for m in self.c.get("/api/messages", headers=self.mum).get_json()["messages"]]
+
+    def test_arrival_routine_pauses_games(self):
+        r = self.c.post("/api/routines", headers=self.mum, json={"trigger": {"kind": "arrive", "member": self.kid_id, "place": self.school},
+                                                                   "action": {"kind": "pause_games", "member": self.kid_id, "minutes": 60}})
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertIn("arrives at School", r.get_json()["name"])
+        self.assertEqual(self.c.post("/api/routines", headers=self.kid, json={}).status_code, 403)       # parents only
+        self.c.post("/api/location", headers=self.kid, json={"lat": 51.5001, "lng": -0.1201, "acc": 10, "battery": 50})
+        blocks = db.many(db.select(db.blocks).where(db.blocks.c.member_id == self.kid_id))
+        self.assertTrue(any("roblox" in (b["key"] or "").lower() for b in blocks))
+        self.assertTrue(any("Routine ran" in b for b in self.chat()))
+        lst = self.c.get("/api/routines", headers=self.kid).get_json()["routines"]
+        self.assertEqual(lst[0]["runs"], 1)
+
+    def test_bad_routines_are_refused(self):
+        self.assertEqual(self.c.post("/api/routines", headers=self.mum, json={"trigger": {"kind": "time", "at": "25:00", "days": [0]}, "action": {"kind": "message", "text": "hi"}}).status_code, 400)
+        self.assertEqual(self.c.post("/api/routines", headers=self.mum, json={"trigger": {"kind": "time", "at": "21:30", "days": [0]}, "action": {"kind": "lock", "member": self.mum_id, "minutes": 30}}).status_code, 400)
+
+    def test_time_routine_and_toggle(self):
+        import datetime
+        now = datetime.datetime.utcnow()
+        r = self.c.post("/api/routines", headers=self.mum, json={"trigger": {"kind": "time", "at": now.strftime("%H:%M"), "days": list(range(7))},
+                                                                   "action": {"kind": "lock", "member": self.kid_id, "minutes": 30}}).get_json()
+        server._house["at"] = 0; server.housekeeping()
+        self.assertIsNotNone(server.active_lock(db.one(db.select(db.members).where(db.members.c.id == self.kid_id))))
+        self.c.post(f"/api/routines/{r['id']}", headers=self.mum, json={"enabled": False})
+        self.assertFalse(self.c.get("/api/routines", headers=self.mum).get_json()["routines"][0]["enabled"])
+        self.assertEqual(self.c.delete(f"/api/routines/{r['id']}", headers=self.mum).status_code, 200)
+
+    def test_reminders(self):
+        self.assertEqual(self.c.post("/api/reminders", headers=self.kid, json={"member": self.mum_id, "text": "x", "at": time.time() + 60}).status_code, 400)  # a child only reminds themselves
+        self.assertEqual(self.c.post("/api/reminders", headers=self.mum, json={"member": self.kid_id, "text": "Practise piano", "at": time.time() + 1}).status_code, 200)
+        self.assertEqual(len(self.c.get("/api/reminders", headers=self.kid).get_json()["reminders"]), 1)
+        time.sleep(1.1); server._house["at"] = 0; server.housekeeping()
+        self.assertEqual(len(self.c.get("/api/reminders", headers=self.kid).get_json()["reminders"]), 0)
+        self.assertTrue(any("Practise piano" in b for b in [m["body"] for m in self.c.get(f"/api/messages?with={self.mum_id}", headers=self.kid).get_json()["messages"]]))
+
+    def test_weekly_report(self):
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        self.c.post("/api/screentime", headers=self.kid, json={"day": day, "apps": [{"pkg": "com.roblox.client", "label": "Roblox", "cat": "play", "sec": 1800}]})
+        d = self.c.get("/api/report?live=1", headers=self.mum).get_json()
+        self.assertEqual(d["screen"][str(self.kid_id)]["total"], 1800)
+        self.assertTrue(d["highlights"])
+        kid_view = self.c.get("/api/report?live=1", headers=self.kid).get_json()
+        self.assertEqual(list(kid_view["screen"].keys()), [str(self.kid_id)])
+
+    def test_assistant_answers_and_acts(self):
+        fake = mock.Mock(); fake.json.return_value = {"choices": [{"message": {"content": json.dumps({"answer": "Sam is at School.", "actions": [
+            {"type": "reminder", "member": self.kid_id, "text": "Bring PE kit", "at": time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() + 3600))},
+            {"type": "job", "member": self.kid_id, "title": "Feed the cat", "points": 10}]})}}]}
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}), mock.patch("opal.requests.post", return_value=fake) as p:
+            r = self.c.post("/api/opal/ask", headers=self.mum, json={"q": "Where is Sam? Remind him about PE kit and give him a job to feed the cat"}).get_json()
+        self.assertEqual(r["answer"], "Sam is at School.")
+        self.assertEqual(len(r["done"]), 2)
+        self.assertIn("Sam", p.call_args.kwargs["json"]["messages"][1]["content"])
+        self.assertTrue(any(c["title"] == "Feed the cat" for c in self.c.get("/api/chores", headers=self.mum).get_json()["chores"]))
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+            self.assertEqual(self.c.post("/api/opal/ask", headers=self.mum, json={"q": "hi"}).status_code, 503)
+
+
+if __name__ == "__main__":
+    unittest.main()

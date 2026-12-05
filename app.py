@@ -13,6 +13,7 @@ import math
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 from collections import defaultdict
@@ -534,6 +535,10 @@ def check_places(m, lat, lng, acc):
             place_reached(m, p)
         say(m["family_id"], m["id"], f"{m['name']} {verb} {p['name']}")
         push_family(m["family_id"], "place", {"member": m["id"], "name": m["name"], "place": p["name"], "emoji": p["emoji"], "kind": "arrive" if arrived else "leave"})
+        try:
+            opal_on_place(m, p, "arrive" if arrived else "leave")          # smart routines (opal.py)
+        except Exception:
+            pass
 
 
 @app.post("/api/location")
@@ -4212,6 +4217,10 @@ def housekeeping():
         remind_birthdays()
         check_offline()
         check_watchers()
+        try:
+            opal_tick()                                                  # routines, reminders, the Sunday report (opal.py)
+        except Exception:
+            app.logger.exception("opal tick")
     finally:
         _house_lock.release()
 
@@ -4822,6 +4831,10 @@ def noor_app_task_done(tid):
 def noor_app_unlink():
     db.run(delete(db.noor_links).where(db.noor_links.c.id == g.noor["id"]))
     return jsonify(ok=True)
+
+
+import opal  # noqa: E402  (Opal's routines, assistant and weekly report)
+opal.register(sys.modules[__name__])
 
 
 @app.get("/health")
