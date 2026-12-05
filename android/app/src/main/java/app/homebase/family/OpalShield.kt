@@ -37,8 +37,9 @@ object ShieldRules {
             listOf("bonespo", "skinny goals", "purge tips", "hide your cuts")),
         Rule("hate", listOf("kill yourself", "kys", "go die", "everyone hates you", "you should die"),
             listOf("loser", "ugly", "worthless", "freak", "nobody likes you")),
-        Rule("scam", listOf("free robux", "robux generator", "free v-bucks", "free vbucks", "v-bucks generator", "claim your prize", "you have won a", "verify your account to claim", "enter your password to claim", "free discord nitro"),
-            listOf("claim now", "limited time", "verify your account", "gift card", "you won")))
+        Rule("scam", listOf("free robux", "robux generator", "free v-bucks", "free vbucks", "v-bucks generator", "claim your prize", "you have won a", "verify your account to claim", "enter your password to claim", "free discord nitro",
+            "guaranteed returns", "double your bitcoin", "double your crypto", "send crypto to receive", "crypto giveaway", "investment platform with daily profit", "copy my trades", "forex signals vip", "100x guaranteed", "connect your wallet to claim", "seed phrase"),
+            listOf("claim now", "limited time", "verify your account", "gift card", "you won", "passive income", "trading signals", "airdrop", "wallet", "usdt", "bitcoin", "profit daily", "dm me to invest", "financial freedom")))
     private val SUPPORT = listOf("helpline", "988", "samaritans", "childline", "you are not alone", "get help", "crisis line", "talk to someone")
 
     /** The category to block, or null. level: strict | balanced | high */
@@ -56,6 +57,13 @@ object ShieldRules {
 
     private val TRICKS = listOf("expires in", "limited time offer", "last chance", "only today", "offer ends", "loot box", "gacha", "spin the wheel", "don't lose your streak", "streak will end", "mystery box", "daily deal ends")
     fun trick(text: String): Boolean { val t = text.lowercase(); return TRICKS.any { t.contains(it) } }
+
+    private val LIVE = listOf("go live", "start live video", "start broadcast", "go live now", "live video", "start a live", "you're live", "you are live")
+    /** A "go live" screen in a social app (the camera-to-everyone button). */
+    fun goingLive(text: String): Boolean { val t = text.lowercase(); return LIVE.any { t.contains(it) } && (t.contains("camera") || t.contains("viewers") || t.contains("audience") || t.contains("start") || t.contains("broadcast")) }
+
+    private val ADS = listOf("sponsored", "promoted", "paid partnership", "#ad ", " ad ·", "advertisement", "includes paid promotion")
+    fun ad(text: String): Boolean { val t = " " + text.lowercase() + " "; return ADS.any { t.contains(it) } }
 }
 
 /**
@@ -69,7 +77,7 @@ class OpalShield : AccessibilityService() {
     private var overlay: LinearLayout? = null
     private val badgeAt = HashMap<String, Long>()
     private var leakAt = HashMap<String, Long>()
-    private val CATS = mapOf("explicit" to "explicit content", "violence" to "graphic violence", "selfharm" to "harmful self-harm content", "hate" to "hateful or bullying content", "scam" to "a scam page")
+    private val CATS = mapOf("explicit" to "explicit content", "violence" to "graphic violence", "selfharm" to "harmful self-harm content", "hate" to "hateful or bullying content", "scam" to "a scam page", "live" to "a live video")
 
     override fun onServiceConnected() { Guardian.send(this, "state", "shield" to true, "usage" to ScreenTimeTracker.hasAccess(this), "overlay" to android.provider.Settings.canDrawOverlays(this), "listener" to Guardian.listenerOn(this)) }
 
@@ -95,6 +103,17 @@ class OpalShield : AccessibilityService() {
         val text = sb.toString()
         if (level != "off") {
             ShieldRules.check(text, level)?.let { cat -> block(pkg, cat); return }
+        }
+        if (GuardState.on("livelock") && cat0 != null && ShieldRules.goingLive(text) && GuardState.guard.optDouble("live_until", 0.0) * 1000 < now) {
+            GuardState.cooldown[pkg] = now + 15_000
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            main.post { badge("Going live is paused", "Live videos reach strangers in real time. Ask a parent: they can allow it for an hour in Opal.") }
+            Guardian.send(this, "incident", "app" to label(pkg), "cat" to "live")
+            return
+        }
+        if (GuardState.guard.optBoolean("adbadge", true) && cat0 != null && ShieldRules.ad(text) && now - (badgeAt["ad:$pkg"] ?: 0L) > 15 * 60_000L) {
+            badgeAt["ad:$pkg"] = now
+            main.post { badge("That's an ad", "Someone paid for this post to reach you. It's trying to sell something, even when it looks like a normal video.") }
         }
         if (GuardState.on("darkpatterns") && cat0 == "play" && ShieldRules.trick(text) && now - (badgeAt[pkg] ?: 0L) > 10 * 60_000L) {
             badgeAt[pkg] = now

@@ -536,6 +536,20 @@ class CardOverlay(private val ctx: Context) {
     }
 
     fun hide() { view?.let { runCatching { wm.removeView(it) } }; view = null }
+
+    /** Bedside audio: a black screen at the lowest brightness so stories or music keep playing without light. Long-press to leave. */
+    fun bedside() {
+        if (!Settings.canDrawOverlays(ctx)) return
+        val v = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK)
+            addView(TextView(ctx).apply { text = "Audio only. Hold to leave."; textSize = 13f; setTextColor(Color.parseColor("#3A3833")) })
+        }
+        val p = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_FULLSCREEN, PixelFormat.OPAQUE).apply { screenBrightness = 0.01f }
+        v.setOnLongClickListener { runCatching { wm.removeView(v) }; true }
+        runCatching { wm.addView(v, p) }
+        main.postDelayed({ (v.getChildAt(0) as? TextView)?.text = "" }, 4000)
+    }
 }
 
 /** After a hard impact while moving: 15 seconds to say "I'm OK", then the family gets an SOS with the location. */

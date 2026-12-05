@@ -23,14 +23,15 @@ from sqlalchemy import Boolean, Column, Float, Integer, String, Table, Text
 GUARD = {"shield": "off", "exempt": [], "cooldown": False, "morning": {"on": False, "items": ["Brush teeth", "Get dressed", "Make your bed"], "until": 11},
          "sabbath": {"on": False, "day": 6, "from": 9, "to": 13}, "school": {"on": False, "days": [0, 1, 2, 3, 4], "from": "08:00", "to": "15:00"},
          "slowfeed": False, "dmcurfew": False, "tone": True, "links": True, "radar": True, "taper": False, "hearing": True, "crash": False, "driving": False,
-         "speedbump": True, "eyebreak": False, "installs": True, "dock": False, "steps": False, "vault": False, "leak": True, "darkpatterns": True, "aihomework": True}
+         "speedbump": True, "eyebreak": False, "installs": True, "dock": False, "steps": False, "vault": False, "leak": True, "darkpatterns": True, "aihomework": True,
+         "livelock": False, "live_until": 0, "adbadge": True, "audio": True}
 TIERS = [(0, 5, 60, "Under 6"), (6, 9, 90, "6 to 9"), (10, 12, 120, "10 to 12"), (13, 15, 150, "13 to 15"), (16, 99, 180, "16 and up")]
 PRESETS = {"roadtrip": ("Road trip", 60, {"slowfeed": False, "speedbump": False}, "More screen time for the car, no speed bumps."),
            "camp": ("Summer camp", -30, {"dmcurfew": True, "slowfeed": True}, "Less screen time, quiet messages at night, notifications in digests."),
            "exams": ("Exam week", -45, {"cooldown": True, "eyebreak": True, "slowfeed": True}, "Less leisure time, cool-downs and eye breaks on, notifications held."),
            "holiday": ("Holiday", 30, {}, "A bit of extra time every day.")}
 HLL = ("high", "low", "learned")
-CATS = {"explicit": "Explicit content", "violence": "Graphic violence", "selfharm": "Self-harm content", "hate": "Hate or bullying", "scam": "Scam or phishing"}
+CATS = {"explicit": "Explicit content", "violence": "Graphic violence", "selfharm": "Self-harm content", "hate": "Hate or bullying", "scam": "Scam or phishing", "live": "Going live"}
 
 
 def register(core):
@@ -143,6 +144,8 @@ def register(core):
                     v["items"] = [clean(x, 40) for x in v["items"] if str(x).strip()][:6]
             elif isinstance(GUARD[k], bool):
                 v = bool(v)
+            elif k == "live_until":
+                v = time.time() + max(0, min(240, int(v or 0))) * 60 if int(v or 0) else 0
             if cur.get(k) != v:
                 cur[k] = v; changed.append(k)
         c["guard"] = cur
@@ -156,7 +159,8 @@ def register(core):
              "school": "school hours", "slowfeed": "slow feed", "dmcurfew": "night message curfew", "tone": "unkind-message nudges", "links": "scam-link warnings",
              "radar": "group-chat radar", "taper": "bedtime taper", "hearing": "hearing guard", "crash": "crash check", "driving": "driving mode", "speedbump": "scroll speed bump",
              "eyebreak": "20-20-20 eye breaks", "installs": "new-app alerts", "dock": "charging dock check", "steps": "steps bonus", "vault": "lock-screen medical card",
-             "leak": "personal-info warnings", "darkpatterns": "game-trick badges", "aihomework": "AI homework coach"}
+             "leak": "personal-info warnings", "darkpatterns": "game-trick badges", "aihomework": "AI homework coach",
+             "livelock": "going-live lock", "live_until": "a going-live window", "adbadge": "ad labels", "audio": "bedside audio mode"}
 
     # ------------------------------------------------------------ what the phone reports back
     def get_state(mid):

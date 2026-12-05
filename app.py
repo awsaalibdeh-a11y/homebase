@@ -31,9 +31,14 @@ Compress(app)
 import hubguard  # noqa: E402  (the owner's universal switches, kept in Cramly)
 hubguard.install(app, "homebase")
 app.config["MAX_CONTENT_LENGTH"] = 1536 * 1024                      # room for one chat photo (a JPEG up to 900 KB is about 1.2 MB as text); everything else is tiny
-VERSION_CODE = int(os.environ.get("APP_VERSION_CODE", "21"))      # what Android compares (a plain counter)
-VERSION_NAME = os.environ.get("APP_VERSION_NAME", "8.3")           # what people see: a whole number is a big update, a decimal is a small one
+VERSION_CODE = int(os.environ.get("APP_VERSION_CODE", "22"))      # what Android compares (a plain counter)
+VERSION_NAME = os.environ.get("APP_VERSION_NAME", "8.4")           # what people see: a whole number is a big update, a decimal is a small one
 CHANGELOG = [                                                         # newest first; shown on the install and update page
+    {"v": "8.4", "date": "5 Dec 2026", "big": False, "title": "Jars, grandparents and calmer feeds", "items": [
+        "Money jars: Spend, Save and Give, split by the child's own percentages, with a savings goal.",
+        "Grandparent and mentor links: send a note or gift up to 30 minutes a week, without seeing anything else.",
+        "Going-live lock (a parent can allow an hour), ad labels in feeds, and crypto and trading scams added to the Screen Shield.",
+        "Bedside audio mode, a distraction-free focus video player, a digital footprint check, and ring a phone with a lock-screen note."]},
     {"v": "8.3", "date": "5 Dec 2026", "big": False, "title": "Phone protections", "items": [
         "Screen Shield: on-phone checks that close explicit, violent, self-harm, hateful or scam pages (nothing on screen is ever uploaded).",
         "Kinder habits: scroll speed bumps, app cool-downs, eye breaks, slow-feed notification digests, a bedtime taper and night message curfew.",
@@ -4824,6 +4829,8 @@ import opal2  # noqa: E402  (8.2: time bank, asks, activity, focus, shared log)
 opal2.register(sys.modules[__name__])
 import opal3  # noqa: E402  (8.3: phone protections, contract, bounties, family tools)
 opal3.register(sys.modules[__name__])
+import opal4  # noqa: E402  (8.4: family friend links, money jars)
+opal4.register(sys.modules[__name__])
 
 
 @app.get("/health")

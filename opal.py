@@ -966,8 +966,15 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
         return jsonify(ok=True)
 
     # ------------------------------------------------------------ app updates: the installed app asks "is there a newer Opal?"
-    WEB_VERSION, WEB_NAME = 83, "8.3"
+    WEB_VERSION, WEB_NAME = 84, "8.4"
     WHATS_NEW = [
+        {"version": 84, "name": "8.4", "items": [["", "Money jars", "Spend, Save and Give jars in Family, Tools. Parents add allowance; kids choose the split and set a savings goal."],
+                                                 ["", "Grandparents and mentors", "Make a link so they can send a note or gift up to 30 minutes a week. They can't see anything else."],
+                                                 ["", "Going-live lock and ad labels", "The Go live button pauses until you allow an hour; paid posts get a small \"That's an ad\" note."],
+                                                 ["", "Fewer scams", "Crypto giveaways, 'guaranteed returns' and copy-trading pitches now count as scams in the Screen Shield."],
+                                                 ["", "Bedside audio and focus video", "A black screen for stories at night, and one YouTube video with no feed beside it."],
+                                                 ["", "Digital footprint check", "A guided search and privacy checklist to do together."],
+                                                 ["", "Ring a phone", "With a note on the lock screen, from the person's card."]]},
         {"version": 83, "name": "8.3", "items": [["", "Phone protections", "Parents choose them in Kids, Phone protections. They run on the child's Android phone."],
                                                  ["", "Screen Shield", "Closes explicit, violent, self-harm, hateful or scam pages for 15 seconds. Nothing on screen is uploaded; kids can mark a mistake."],
                                                  ["", "Healthier habits", "Scroll speed bumps, app cool-downs, 20-20-20 eye breaks, slow-feed digests, a bedtime taper, morning-first and offline time."],

@@ -5,7 +5,7 @@
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
-const VERSION = 83;
+const VERSION = 84;
 // screenshots of the made-up test family on a developer's own computer only: /app#t=<token>&v=<view>
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.hash.startsWith("#t=")) { const h = new URLSearchParams(location.hash.slice(1)); try { localStorage.setItem("hb_token", h.get("t")); if (h.get("v")) localStorage.setItem("opal_view", h.get("v")); if (h.get("s")) localStorage.setItem("opal_sub", h.get("s")); if (h.get("th")) localStorage.setItem("opal_look", h.get("th")); if (h.get("g")) localStorage.setItem("opal_gate", "1"); if (h.get("sos")) window.OPAL_SOS_TEST = true; } catch (e) { } window.OPAL_SHOT = true; try { sessionStorage.setItem("legion.splash", "1"); } catch (e) { } history.replaceState(null, "", location.pathname); }
 const S = { token: store("hb_token") || "", me: null, fam: null, members: [], places: [], view: store("opal_view") || "home", sub: store("opal_sub") || "calendar", thread: 0, msgs: [], cursor: -1, rest: { quiet: 7, until: 0 }, lastInput: Date.now(), running: false, map: null, mini: null, imgs: {}, ai: [], sosSeen: {} };
@@ -411,7 +411,7 @@ function personSheet(m) {
       <div class="well" style="text-align:center"><b>${p ? esc(p.emoji) : "📍"}</b><div class="tiny muted">${p ? esc(p.name) : "not at a place"}</div></div>
       <div class="well" style="text-align:center"><b>${m.screen && !m.screen.hidden ? mins(m.screen.today) : "—"}</b><div class="tiny muted">screen today</div></div></div>
     <div class="acts" style="flex-wrap:wrap">${!mine ? `<button class="btn" id="pchat">Message</button>` : ""}${m.location ? `<button class="btn" id="pmap">On the map</button>` : ""}${m.location && !mine ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${m.location.lat},${m.location.lng}">Directions</a>` : ""}${!mine && !m.location ? `<button class="btn" id="pping">Ask where</button>` : ""}${!mine ? `<button class="btn" id="pkudos">Say thanks</button>` : ""}
-      ${meIs("parent") && m.role === "child" ? `<button class="btn" id="pcrit">Ask them to check in</button><button class="btn" id="pexp">Tell me when they arrive</button>` : ""}${mine || (meIs("parent") && m.role === "child") ? `<button class="btn" id="ptrail">Today's trail</button>` : ""}${meIs("parent") || mine ? `<button class="btn" id="pprof">Profile</button>` : ""}</div>
+      ${meIs("parent") && m.role === "child" ? `<button class="btn" id="pcrit">Ask them to check in</button><button class="btn" id="pexp">Tell me when they arrive</button>` : ""}${mine || (meIs("parent") && m.role === "child") ? `<button class="btn" id="ptrail">Today's trail</button>` : ""}${meIs("parent") || mine ? `<button class="btn" id="pprof">Profile</button>` : ""}${mine || meIs("parent") ? `<button class="btn" id="pring">Ring phone</button>` : ""}</div>
     ${m.walk ? `<div class="well row" style="margin-top:14px"><span style="font-size:22px">🚶</span><div class="grow"><b>Walking to ${esc(m.walk.place)}</b><div class="tiny muted">Started ${clock(m.walk.started)} · expected by ${clock(m.walk.until)}</div></div></div>` : ""}
     ${!mine ? `<label class="lbl">Send ${esc(first(m.name))} something</label><div class="row wrap waves">${["👋", "❤️", "🤗", "😘", "🎉", "🌟", "😂", "💪"].map(e => `<button class="chip" data-wave="${e}">${e}</button>`).join("")}</div>` : ""}
     <div id="ptl"></div>`, (sc, close) => {
@@ -424,7 +424,7 @@ function personSheet(m) {
     on("#pkudos", () => go(() => api("/api/kudos", "POST", { to: m.id, emoji: "💜", reason: "Thank you!" }), `Sent ${first(m.name)} a thank-you`));
     on("#pexp", () => expectSheet(m));
     on("#pprof", () => show("family", "profiles"));
-    on("#ptrail", () => showTrail(m));
+    on("#ptrail", () => showTrail(m)); on("#pring", () => ringSheet(m));
     on("#pcrit", () => go(() => api(`/api/members/${m.id}/critical`, "POST"), `${first(m.name)} will be asked to check in`));
   });
 }
@@ -1730,9 +1730,9 @@ const DROID = () => !!(window.OpalAndroid && window.OpalAndroid.protections);
 const droid = (fn, ...a) => { try { return window.OpalAndroid[fn](...a); } catch (e) { return null; } };
 const UNKIND_RE = /\b(kill yourself|kys|go die|nobody (likes|wants) you|everyone hates you|you'?re (so )?(ugly|fat|worthless|pathetic|a loser|disgusting|stupid)|shut up|idiot|loser|i hate you)\b/i;
 const GUARD_GROUPS = [
-  ["Screen and content", [["darkpatterns", "Game-trick badges", "Calm label when a game uses timers, loot boxes or streak pressure"], ["leak", "Personal-info reminders", "Before typing a phone number, address or card into another app"], ["aihomework", "AI homework coach", "During school and study time, AI chat apps send kids to Opal's hint-only helper"], ["links", "Scam-link warnings", "Fake prizes, free Robux / V-Bucks, look-alike sites in messages"], ["tone", "Unkind-message nudges", "A kind note to your child; you hear only if it keeps happening"], ["radar", "Group-chat radar", "Tells you when they're added to a group (never the messages)"]]],
+  ["Screen and content", [["darkpatterns", "Game-trick badges", "Calm label when a game uses timers, loot boxes or streak pressure"], ["leak", "Personal-info reminders", "Before typing a phone number, address or card into another app"], ["aihomework", "AI homework coach", "During school and study time, AI chat apps send kids to Opal's hint-only helper"], ["links", "Scam-link warnings", "Fake prizes, free Robux / V-Bucks, look-alike sites in messages"], ["tone", "Unkind-message nudges", "A kind note to your child; you hear only if it keeps happening"], ["radar", "Group-chat radar", "Tells you when they're added to a group (never the messages)"], ["livelock", "Going-live lock", "Pauses the \"Go live\" button in social apps until you allow it"], ["adbadge", "Ad labels", "A small note when a post or video is a paid ad"]]],
   ["Habits", [["speedbump", "Scroll speed bump", "A pause card every 20 minutes of feeds and videos"], ["cooldown", "App cool-down", "15 minutes off after a long game or feed before the next one"], ["eyebreak", "20-20-20 eye breaks", "Every 20 minutes: look 20 feet away for 20 seconds"], ["slowfeed", "Slow feed", "Social notifications arrive in 3 digests (12:00, 16:00, 20:00)"], ["dmcurfew", "Night message curfew", "After bedtime: chats and live streams rest; music and books still work"], ["taper", "Bedtime taper", "Last 45 minutes before bed: volume and brightness come down, screen gets warmer"]]],
-  ["Body and safety", [["hearing", "Hearing guard", "Turns down an hour of loud headphones"], ["crash", "Crash check", "After a hard impact in a car: 15 seconds to say I'm OK, then SOS"], ["driving", "Driving mode", "Holds notifications when moving fast (passengers tap one button)"], ["dock", "Charging dock check", "Tells you if the phone isn't charging at bedtime"], ["installs", "New-app alerts", "When a new app is installed, with a link to its store page"], ["vault", "Lock-screen medical card", "Medical ID on the lock screen for first responders"], ["steps", "Steps bonus", "10 minutes at 8,000 steps, 10 more at 12,000"]]]];
+  ["Body and safety", [["hearing", "Hearing guard", "Turns down an hour of loud headphones"], ["crash", "Crash check", "After a hard impact in a car: 15 seconds to say I'm OK, then SOS"], ["driving", "Driving mode", "Holds notifications when moving fast (passengers tap one button)"], ["dock", "Charging dock check", "Tells you if the phone isn't charging at bedtime"], ["installs", "New-app alerts", "When a new app is installed, with a link to its store page"], ["vault", "Lock-screen medical card", "Medical ID on the lock screen for first responders"], ["steps", "Steps bonus", "10 minutes at 8,000 steps, 10 more at 12,000"], ["audio", "Bedside audio mode", "Kids can black out the screen for stories and music at night"]]]];
 
 async function guardSheet() {
   const d = await go(() => api("/api/opal/guard")); if (!d) return;
@@ -1749,8 +1749,10 @@ async function guardSheet() {
       <label class="tg"><div class="grow"><b>Offline time</b><div class="muted small">Every <select class="field inl" id="sbd">${DAYS.map((x, i) => `<option value="${i}" ${sb.day === i ? "selected" : ""}>${x}</option>`).join("")}</select> from <input class="field inl" id="sbf" type="number" min="0" max="23" value="${sb.from}">:00 to <input class="field inl" id="sbt" type="number" min="1" max="24" value="${sb.to}">:00. Camera, music, maps and calls still work.</div></div><input type="checkbox" id="sbn" ${sb.on ? "checked" : ""}></label>
       <label class="tg"><div class="grow"><b>School hours</b><div class="muted small">Weekdays from <input class="field inl" id="scf" type="time" value="${sc.from}"> to <input class="field inl" id="sct" type="time" value="${sc.to}">: only calls, maps, calculator and school apps.</div></div><input type="checkbox" id="scn" ${sc.on ? "checked" : ""}></label>
     </div>
+    ${gd.livelock ? `<div class="well row" style="margin-top:12px"><div class="grow small">${gd.live_until > Date.now() / 1000 ? `Going live is allowed until ${clock(gd.live_until)}.` : "Going live is locked."}</div><button class="btn sm" id="glive">${gd.live_until > Date.now() / 1000 ? "Lock again" : "Allow for 1 hour"}</button></div>` : ""}
     <div class="acts"><button class="btn" data-close>Close</button><button class="btn primary" id="gsave">Save</button></div>`, (s, close) => {
     let shield = gd.shield; pickRow(s, "#shl", b => shield = b.dataset.v);
+    const gl = $("#glive", s); if (gl) gl.onclick = async () => { if (await go(() => api("/api/opal/guard", "POST", { live_until: gd.live_until > Date.now() / 1000 ? 0 : 60 }), "Updated")) { close(); guardSheet(); } };
     $("#gsave", s).onclick = async () => {
       const body = { shield, exempt: $("#gex", s).value.split(/\s+/).filter(Boolean),
         morning: { on: $("#mon", s).checked, until: +$("#mou", s).value || 11, items: $("#moi", s).value.split(",").map(x => x.trim()).filter(Boolean) },
@@ -1877,10 +1879,14 @@ async function subTools() {
     <div class="card"><h2>Pause the debate</h2><p class="muted small">Arguing about screen time? Anyone can freeze rule changes for 2 hours so everyone can cool down.</p><div class="acts left"><button class="btn" id="frz"><span class="ic">${I.pause}</span>Pause rule changes</button></div></div>
     <div class="card"><h2>Wishlist</h2><p class="muted small">Want a skin, game or gadget? Add it here. After 3 days of thinking it over you can ask. Prices show in hours of jobs.</p><div id="wl"></div></div>
     <div class="card"><h2>Play together</h2><p class="muted small">Co-op games picked from what ${par ? "your kids" : "you"} already play.</p><div class="row wrap">${(par ? kids : [S.me]).map(k => `<button class="chip" data-cp="${k.id}">${esc(first(k.name))}</button>`).join("")}</div><div id="cpo"></div></div>
+    <div class="card"><h2>Money jars</h2><p class="muted small">Spend, Save and Give. New money splits by your own percentages.</p>${par ? `<div class="row wrap" id="jk">${kids.map((k, i) => `<button class="chip ${i ? "" : "on"}" data-k="${k.id}">${esc(first(k.name))}</button>`).join("")}</div>` : ""}<div id="jars84" style="margin-top:8px"></div></div>
+    <div class="card"><h2>Focus video</h2><p class="muted small">Paste a YouTube link for school or a tutorial: just that video, with no feed or autoplay next to it.</p><div class="row"><input class="field grow" id="fvu" placeholder="https://youtube.com/watch?v=…"><button class="btn primary" id="fvgo">Play</button></div><div id="fvbox" style="margin-top:8px"></div></div>
     <div class="card"><h2>Reset a feed</h2><p class="muted small">When a feed turns toxic or repetitive, these reset what the app recommends.</p><div class="list">${RESETS.map(([n, t, u]) => `<div class="item"><div class="grow"><b>${n}</b><div class="muted small">${t}</div></div>${u ? `<a class="btn sm" href="${u}" target="_blank" rel="noopener">Open</a>` : ""}</div>`).join("")}</div></div>
     ${par ? `<div class="card"><h2>Fair limits by age</h2><div id="tiers"></div></div>
     <div class="card"><h2>Travel and exam presets</h2><div id="pres"></div></div>
     <div class="card"><h2>Trusted-adult arrival link</h2><p class="muted small">For a carpool, practice or sleepover: a link that shows only arrivals and departures at your saved places, for a few hours. No live location, no account needed.</p><div class="row wrap" id="wk">${kids.map((k, i) => `<button class="chip ${i ? "" : "on"}" data-k="${k.id}">${esc(first(k.name))}</button>`).join("")}</div><input class="field" id="wlab" placeholder="Who is it for? e.g. Coach Sam" style="margin-top:8px"><div class="acts left">${[2, 4, 12, 24].map(h => `<button class="btn" data-wh="${h}">${h} h</button>`).join("")}</div><div id="wout"></div></div>
+    <div class="card"><h2>Grandparents and mentors</h2><p class="muted small">A link for a grandparent, aunt or coach: they can send a note or gift up to 30 minutes a week. They can't see locations, messages or rules.</p><div id="fr84"></div></div>
+    <div class="card"><h2>Digital footprint check</h2><p class="muted small">A guided look at what strangers can find about your child, and a privacy checklist to go through together.</p><div id="fp84"></div></div>
     <div class="card"><h2>Free-trial reminders</h2><p class="muted small">Add a trial and Opal reminds you 2 days before it starts charging.</p><div id="tri"></div></div>` : ""}
     <div class="card"><h2>Your data</h2><p class="muted small">Download your streaks, earned minutes, check-ins and the log about you as a file. Yours to keep, for example when you're old enough to manage things yourself.</p><div class="acts left"><button class="btn" id="exp"><span class="ic">${I.download}</span>Download my data</button></div></div>
   </div>`;
@@ -1890,7 +1896,9 @@ async function subTools() {
   $("#frz").onclick = async () => { const r = await go(() => api("/api/opal/freeze", "POST")); if (r) toast(r.until ? `Paused until ${clock(r.until)}` : "Pause ended"); };
   $$("[data-cp]").forEach(b => b.onclick = async () => { $("#cpo").innerHTML = `<div class="muted small">Thinking…</div>`; const r = await go(() => api(`/api/opal/coplay?member=${b.dataset.cp}`)); if (r) $("#cpo").innerHTML = `<div class="list" style="margin-top:8px">${r.ideas.map(i => `<div class="item"><div class="grow"><b>${esc(i.game)}</b><div class="muted small">${esc(i.why)}</div></div></div>`).join("")}</div>`; });
   $("#exp").onclick = async () => { const r = await fetch("/api/opal/export", { headers: { Authorization: "Bearer " + S.token } }); const blob = await r.blob(); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `opal-${first(S.me.name).toLowerCase()}.json`; a.click(); };
-  paintWishes(); if (DROID()) paintPhone();
+  paintWishes(); if (DROID()) paintPhone(); wireFocus84(el);
+  if (par && kids.length) { let jk = kids[0]; pickRow(el, "#jk", b => { jk = byId(+b.dataset.k); paintJars84($("#jars84"), jk); }); paintJars84($("#jars84"), jk); } else if (!par) paintJars84($("#jars84"), S.me); else $("#jars84").innerHTML = `<div class="muted small">Add a child first.</div>`;
+  if (par) { paintFriends84($("#fr84")); wireFootprint84($("#fp84")); }
   if (par) { paintTiers(); paintPresets(); paintTrials();
     let wk = kids[0] && kids[0].id; pickRow(el, "#wk", b => wk = +b.dataset.k);
     $$("[data-wh]").forEach(b => b.onclick = async () => { const r = await go(() => api("/api/opal/watch", "POST", { member: wk, hours: +b.dataset.wh, label: $("#wlab").value })); if (r) { $("#wout").innerHTML = `<div class="well" style="margin-top:8px;word-break:break-all">${esc(r.url)}</div><div class="acts left"><button class="btn sm" id="wcopy">Copy link</button>${navigator.share ? `<button class="btn sm" id="wshare">Share</button>` : ""}</div>`; $("#wcopy").onclick = () => navigator.clipboard.writeText(r.url).then(() => toast("Copied")); const sh = $("#wshare"); if (sh) sh.onclick = () => navigator.share({ url: r.url, title: "Arrivals" }).catch(() => { }); } }); }
@@ -1938,9 +1946,11 @@ function paintPhone() {
       ${row(p.shield, "Screen Shield", "Accessibility: reads on-screen text on this phone only, never uploaded", "openShield")}${row(p.listener, "Notification access", "For digests, unkind-message nudges and scam-link warnings", "openListener")}
       ${row(p.writeSettings, "Modify system settings", "For dimming the screen before bed", "openWriteSettings")}${row(p.steps, "Physical activity", "For the steps bonus", "askSteps")}</div>
     <div class="sec-h"><h2>Pass the phone</h2></div><p class="muted small">Lending your phone to a younger brother or sister? Pick one app; everything else stays locked, and it doesn't count as your screen time.</p>
-    ${p.guest ? `<div class="well">Guest mode until ${clock(p.guestUntil / 1000)} <button class="btn sm" id="gend">End now</button></div>` : `<div class="row"><select class="field grow" id="gapp"></select><select class="field" id="gmin" style="max-width:110px"><option>10</option><option selected>20</option><option>30</option></select><button class="btn primary" id="gstart">Start</button></div>`}` :
+    ${p.guest ? `<div class="well">Guest mode until ${clock(p.guestUntil / 1000)} <button class="btn sm" id="gend">End now</button></div>` : `<div class="row"><select class="field grow" id="gapp"></select><select class="field" id="gmin" style="max-width:110px"><option>10</option><option selected>20</option><option>30</option></select><button class="btn primary" id="gstart">Start</button></div>`}
+    ${p.audio !== false ? `<div class="sec-h"><h2>Bedside audio</h2></div><p class="muted small">Listening to a story or music in bed? Black out the screen so no light keeps you awake. Hold anywhere to leave.</p><div class="acts left"><button class="btn" id="aud84">Start audio mode</button></div>` : ""}` :
     `<p class="muted small">You're a parent on this phone, so protections don't run here. Check which apps can use the location, microphone or camera:</p><div class="acts left"><button class="btn" id="paud">Check app permissions</button></div><div id="paudo"></div>`;
   $$("[data-ph]", el).forEach(b => b.onclick = () => { droid(b.dataset.ph); setTimeout(paintPhone, 4000); });
+  const au = $("#aud84"); if (au) au.onclick = () => { if (!p.overlay) return toast("Turn on Display over other apps first"); droid("startAudioMode"); };
   const sel = $("#gapp"); if (sel) { let apps = []; try { apps = JSON.parse(droid("apps") || "[]"); } catch (e) { } sel.innerHTML = apps.map(a => `<option value="${esc(a.pkg)}">${esc(a.label)}</option>`).join(""); }
   const gs = $("#gstart"); if (gs) gs.onclick = () => { droid("startGuest", $("#gapp").value, +$("#gmin").value); setTimeout(paintPhone, 800); };
   const ge = $("#gend"); if (ge) ge.onclick = () => { droid("stopGuest"); paintPhone(); };
@@ -1960,6 +1970,86 @@ async function devicesStrip(k, sc) {
 async function rethink(t) {
   if (!UNKIND_RE.test(t)) return true;
   return ask("Pause and rethink?", "This might hurt someone's feelings. You can still send it, but maybe say how you feel instead?", "Send anyway");
+}
+
+/* ================================================================ 8.4: jars, family friends, focus video, footprint, ring */
+const JAR_NAMES = { spend: ["Spend", "For now"], save: ["Save", "For later"], give: ["Give", "For others"] };
+const money = c => (c / 100).toFixed(2);
+
+async function paintJars84(el, kid) {
+  if (!el || !kid) return;
+  const d = await api(`/api/opal/jars?member=${kid.id}`).catch(() => null); if (!d) { el.innerHTML = ""; return; }
+  const par = meIs("parent"), c = d.cents, goal = d.goal;
+  el.innerHTML = `<div class="jars">${Object.keys(JAR_NAMES).map(k => `<div class="jar"><div class="tiny muted">${JAR_NAMES[k][1]}</div><b>${money(c[k])}</b><div class="small">${JAR_NAMES[k][0]} · ${d.split[k]}%</div></div>`).join("")}</div>
+    ${goal ? `<div class="well" style="margin-top:8px"><b>Saving for ${esc(goal.title)}</b><div class="bar"><i style="width:${Math.min(100, goal.cents ? c.save / goal.cents * 100 : 0)}%"></i></div><div class="tiny muted">${money(c.save)} of ${money(goal.cents)}</div></div>` : ""}
+    <div class="acts left" style="flex-wrap:wrap">${par ? `<button class="btn primary sm" data-j="add">Add money</button><button class="btn sm" data-j="payout">Pay out</button>` : ""}<button class="btn sm" data-j="move">Move between jars</button><button class="btn sm" data-j="split">Change split</button><button class="btn sm" data-j="goal">Savings goal</button></div>
+    ${d.history.length ? `<div class="feed" style="margin-top:8px">${d.history.slice(0, 6).map(h => `<div class="ev"><time>${clock(h.at)}</time><div class="grow">${esc(h.text)}${h.cents ? ` · ${h.cents > 0 ? "+" : ""}${money(h.cents)}` : ""}</div></div>`).join("")}</div>` : ""}`;
+  const post = async (body, msg) => { if (await go(() => api("/api/opal/jars", "POST", { member: kid.id, ...body }), msg)) paintJars84(el, kid); };
+  const jarSel = id => `<select class="field" id="${id}">${Object.keys(JAR_NAMES).map(k => `<option value="${k}">${JAR_NAMES[k][0]}</option>`).join("")}</select>`;
+  $$("[data-j]", el).forEach(b => b.onclick = () => {
+    const a = b.dataset.j;
+    if (a === "add") sheet(`<h2>Add to ${esc(first(kid.name))}'s jars</h2><p class="muted small">Split ${d.split.spend}% Spend, ${d.split.save}% Save, ${d.split.give}% Give.</p><input class="field" id="ja" type="number" min="0.01" step="0.01" placeholder="Amount"><input class="field" id="jw" placeholder="What for? e.g. Weekly allowance" style="margin-top:8px"><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="jok">Add</button></div>`,
+      (s, close) => $("#jok", s).onclick = () => { close(); post({ act: "add", amount: +$("#ja", s).value, why: $("#jw", s).value }, "Added"); });
+    if (a === "payout") sheet(`<h2>Pay out</h2><p class="muted small">Mark money as handed over or spent.</p>${jarSel("jj")}<input class="field" id="ja" type="number" min="0.01" step="0.01" placeholder="Amount" style="margin-top:8px"><input class="field" id="jw" placeholder="What for?" style="margin-top:8px"><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="jok">Pay out</button></div>`,
+      (s, close) => $("#jok", s).onclick = () => { close(); post({ act: "payout", jar: $("#jj", s).value, amount: +$("#ja", s).value, why: $("#jw", s).value }, "Paid out"); });
+    if (a === "move") sheet(`<h2>Move money</h2><div class="row">${jarSel("jf")}<span>to</span>${jarSel("jt")}</div><input class="field" id="ja" type="number" min="0.01" step="0.01" placeholder="Amount" style="margin-top:8px">${par ? "" : `<label class="tg" style="margin-top:8px"><div class="grow small">I'm sure about taking money out of Save</div><input type="checkbox" id="jsure"></label>`}<div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="jok">Move</button></div>`,
+      (s, close) => { $("#jt", s).value = "save"; $("#jok", s).onclick = () => { close(); post({ act: "move", from: $("#jf", s).value, to: $("#jt", s).value, amount: +$("#ja", s).value, sure: !!($("#jsure", s) || {}).checked }, "Moved"); }; });
+    if (a === "split") sheet(`<h2>How new money splits</h2><p class="muted small">The three need to add up to 100%.</p>${Object.keys(JAR_NAMES).map(k => `<label class="tg"><div class="grow"><b>${JAR_NAMES[k][0]}</b></div><input class="field inl" type="number" min="0" max="100" data-sp="${k}" value="${d.split[k]}">%</label>`).join("")}<div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="jok">Save</button></div>`,
+      (s, close) => $("#jok", s).onclick = () => { const body = { act: "split" }; $$("[data-sp]", s).forEach(x => body[x.dataset.sp] = +x.value); close(); post(body, "Split saved"); });
+    if (a === "goal") sheet(`<h2>Savings goal</h2><input class="field" id="jg" placeholder="What are you saving for?" value="${esc(goal ? goal.title : "")}"><input class="field" id="ja" type="number" min="1" step="0.01" placeholder="How much it costs" value="${goal ? money(goal.cents) : ""}" style="margin-top:8px"><div class="acts"><button class="btn" data-close>Cancel</button>${goal ? `<button class="btn" id="jclr">Remove goal</button>` : ""}<button class="btn primary" id="jok">Save</button></div>`,
+      (s, close) => { $("#jok", s).onclick = () => { close(); post({ act: "goal", title: $("#jg", s).value, amount: +$("#ja", s).value }, "Goal saved"); }; const c2 = $("#jclr", s); if (c2) c2.onclick = () => { close(); post({ act: "goal" }, "Goal removed"); }; });
+  });
+}
+
+async function paintFriends84(el) {
+  if (!el) return;
+  const kids = S.members.filter(m => m.role === "child");
+  const d = await api("/api/opal/friends").catch(() => ({ friends: [] }));
+  el.innerHTML = `${d.friends.length ? `<div class="list">${d.friends.map(f => { const k = byId(f.member); return `<div class="item"><div class="grow"><b>${esc(f.name)}</b><div class="muted small">for ${esc(k ? first(k.name) : "")} · ${f.gifts} sent</div></div><button class="btn sm" data-fdel="${f.id}">Turn off</button></div>`; }).join("")}</div>` : ""}
+    <div class="row wrap" id="fk" style="margin-top:8px">${kids.map((k, i) => `<button class="chip ${i ? "" : "on"}" data-k="${k.id}">${esc(first(k.name))}</button>`).join("")}</div>
+    <div class="row" style="margin-top:8px"><input class="field grow" id="fname" maxlength="40" placeholder="Who is it for? e.g. Grandma Rose"><button class="btn primary" id="fadd">Make link</button></div><div id="fout"></div>`;
+  let fk = kids[0] && kids[0].id; pickRow(el, "#fk", b => fk = +b.dataset.k);
+  $("#fadd", el).onclick = async () => {
+    const r = await go(() => api("/api/opal/friends", "POST", { member: fk, name: $("#fname", el).value })); if (!r) return;
+    $("#fout", el).innerHTML = `<div class="well" style="margin-top:8px;word-break:break-all">${esc(r.url)}</div><div class="acts left"><button class="btn sm" id="fcopy">Copy link</button>${navigator.share ? `<button class="btn sm" id="fshare">Share</button>` : ""}</div>`;
+    $("#fcopy", el).onclick = () => navigator.clipboard.writeText(r.url).then(() => toast("Copied"));
+    const sh = $("#fshare", el); if (sh) sh.onclick = () => navigator.share({ url: r.url, title: "Send a note" }).catch(() => { });
+    setTimeout(() => paintFriends84(el), 30000);
+  };
+  $$("[data-fdel]", el).forEach(b => b.onclick = async () => { if (await go(() => api(`/api/opal/friends/${b.dataset.fdel}`, "DELETE"), "Link turned off")) paintFriends84(el); });
+}
+
+/* Focus player: one video, no recommendations around it, no autoplay into the next one. */
+function ytId(u) { const m = String(u).match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([\w-]{11})/); return m ? m[1] : /^[\w-]{11}$/.test(u.trim()) ? u.trim() : ""; }
+function wireFocus84(el) {
+  if (!el) return;
+  $("#fvgo", el).onclick = () => {
+    const id = ytId($("#fvu", el).value); if (!id) return toast("That doesn't look like a YouTube link");
+    $("#fvbox", el).innerHTML = `<div class="fv"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3" title="Focus video" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="tiny muted" style="margin-top:6px">No feed, comments or autoplay next to it. When it ends, that's it.</div>`;
+  };
+}
+
+const FOOTPRINT = [["Search their name", "In quotes, with your town or school. Look at the first two pages and Images.", n => `https://www.google.com/search?q=${encodeURIComponent('"' + n + '"')}`],
+  ["Search their usernames", "Gamertags and handles are often easier to find than real names.", null],
+  ["Check for leaked emails", "See if their email appeared in a data breach, then change those passwords.", () => "https://haveibeenpwned.com/"],
+  ["Remove results about them", "Google can remove search results showing a minor's photos, phone number or address.", () => "https://support.google.com/websearch/answer/10949130"]];
+const PRIVACY84 = ["Accounts set to private (Instagram, TikTok, Snapchat)", "Snap Map in Ghost Mode", "No school name, team or street in bios", "Location tags off on posts", "Old accounts they no longer use deleted", "Profile photo doesn't show the school uniform or house number", "Two-step sign-in on email and game accounts"];
+function wireFootprint84(el) {
+  if (!el) return;
+  const done = JSON.parse(localStorage.getItem("opal-fp") || "[]");
+  el.innerHTML = `<input class="field" id="fpn" placeholder="Their name (stays on this device)"><div class="list" style="margin-top:8px">${FOOTPRINT.map(([t, s, u], i) => `<div class="item"><div class="grow"><b>${t}</b><div class="muted small">${s}</div></div>${u ? `<button class="btn sm" data-fp="${i}">Open</button>` : ""}</div>`).join("")}</div>
+    <label class="lbl">Privacy checklist</label><div class="toggles">${PRIVACY84.map((t, i) => `<label class="tg"><div class="grow small">${t}</div><input type="checkbox" data-pv="${i}" ${done.includes(i) ? "checked" : ""}></label>`).join("")}</div>
+    <div class="tiny muted" id="fps" style="margin-top:6px"></div>`;
+  const score = () => { const n = $$("[data-pv]:checked", el).length; $("#fps", el).textContent = `${n} of ${PRIVACY84.length} done. Do this together with your child: it works better than doing it for them.`; };
+  $$("[data-fp]", el).forEach(b => b.onclick = () => { const n = $("#fpn", el).value.trim(), [, , u] = FOOTPRINT[+b.dataset.fp]; if (!n && +b.dataset.fp === 0) return toast("Type their name first"); window.open(u(n), "_blank", "noopener"); });
+  $$("[data-pv]", el).forEach(x => x.onchange = () => { localStorage.setItem("opal-fp", JSON.stringify($$("[data-pv]:checked", el).map(y => +y.dataset.pv))); score(); });
+  score();
+}
+
+function ringSheet(m) {
+  sheet(`<h2>Ring ${m.id === S.me.id ? "my phone" : esc(first(m.name)) + "'s phone"}</h2><p class="muted small">It rings loudly even on silent, with your note on the lock screen, until someone taps Found it.</p>
+    <input class="field" id="rnote" maxlength="120" placeholder="Note on the lock screen, e.g. Call Mum, dinner's ready"><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rok">Ring now</button></div>`,
+    (s, close) => $("#rok", s).onclick = async () => { if (await go(() => api(`/api/members/${m.id}/ring`, "POST", { note: $("#rnote", s).value }), "Ringing")) close(); });
 }
 
 async function start() {

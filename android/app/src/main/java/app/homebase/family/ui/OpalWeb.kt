@@ -127,7 +127,7 @@ private class Bridge(val ctx: Context, val nav: Nav) {
         put("writeSettings", android.provider.Settings.System.canWrite(ctx))
         put("steps", android.os.Build.VERSION.SDK_INT < 29 || androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.ACTIVITY_RECOGNITION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         put("guest", app.homebase.family.GuardState.guest); put("guestUntil", app.homebase.family.GuardState.guestUntil)
-        put("trackScreen", ctx.hb.store.trackScreen)
+        put("trackScreen", ctx.hb.store.trackScreen); put("audio", app.homebase.family.GuardState.guard.optBoolean("audio", true))
     }.toString()
     @JavascriptInterface fun openShield() = go(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
     @JavascriptInterface fun openListener() = go("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
@@ -173,5 +173,6 @@ private class Bridge(val ctx: Context, val nav: Nav) {
         app.homebase.family.Guardian.send(ctx, "guest", "app" to (runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)), "minutes" to minutes)
         main.post { runCatching { ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }
     }
+    @JavascriptInterface fun startAudioMode() { main.post { app.homebase.family.CardOverlay(ctx.applicationContext).bedside() } }
     @JavascriptInterface fun stopGuest() { app.homebase.family.GuardState.guestPkg = ""; app.homebase.family.GuardState.guestUntil = 0 }
 }
