@@ -571,5 +571,21 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
             core.push_family(g.m["family_id"], "question", {"name": g.m["name"]}, skip=g.m["id"])
         return jsonify(ok=True, streak=streak_for(g.m["family_id"]))
 
+    # ------------------------------------------------------------ app updates: the installed app asks "is there a newer Opal?"
+    WEB_VERSION, WEB_NAME = 73, "7.3"
+    WHATS_NEW = [
+        {"version": 73, "name": "7.3", "items": [["🔄", "Updates, not reinstalls", "Opal now tells you when a new version is ready. One tap and you're up to date."],
+                                                 ["⏰", "Reminders", "Set reminders for yourself or the kids in Family → Reminders."],
+                                                 ["💬", "Quick replies", "\"On my way\", \"OK 👍\", \"Call me\": one tap in the chat."],
+                                                 ["🧭", "Directions", "Get directions to anyone on the map, straight from their card."]]},
+        {"version": 72, "name": "7.2", "items": [["🚨", "Full-screen SOS", "Everyone's screen shows who needs help and where, for 10 seconds."],
+                                                 ["👋", "Waves", "Send someone a wave, a hug or a heart."],
+                                                 ["💬", "Question of the day", "Answer together and keep your family streak going."]]},
+    ]
+
+    @app.get("/api/opal/version")
+    def web_version():
+        return jsonify(version=WEB_VERSION, name=WEB_NAME, notes=WHATS_NEW)
+
     core.opal_on_place = on_place
     core.opal_tick = tick

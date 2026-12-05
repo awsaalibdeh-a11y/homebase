@@ -5,7 +5,7 @@
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
-const VERSION = 72;
+const VERSION = 73;
 // screenshots of the made-up test family on a developer's own computer only: /app#t=<token>&v=<view>
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.hash.startsWith("#t=")) { const h = new URLSearchParams(location.hash.slice(1)); try { localStorage.setItem("hb_token", h.get("t")); if (h.get("v")) localStorage.setItem("opal_view", h.get("v")); if (h.get("s")) localStorage.setItem("opal_sub", h.get("s")); if (h.get("th")) localStorage.setItem("opal_look", h.get("th")); if (h.get("g")) localStorage.setItem("opal_gate", "1"); if (h.get("sos")) window.OPAL_SOS_TEST = true; } catch (e) { } window.OPAL_SHOT = true; try { sessionStorage.setItem("legion.splash", "1"); } catch (e) { } history.replaceState(null, "", location.pathname); }
 const S = { token: store("hb_token") || "", me: null, fam: null, members: [], places: [], view: store("opal_view") || "home", sub: store("opal_sub") || "calendar", thread: 0, msgs: [], cursor: -1, rest: { quiet: 7, until: 0 }, lastInput: Date.now(), running: false, map: null, mini: null, imgs: {}, ai: [], sosSeen: {} };
@@ -268,9 +268,9 @@ async function viewHome() {
         ${S.members.length < 2 && meIs("parent") ? `<button class="btn sm" id="invh" style="margin:10px 12px 4px">+ Invite your family</button>` : ""}</div>
       <div class="card minimap"><div class="map" id="mini"></div></div>
     </div>
-    <div class="card qotd" id="qotd"><span class="muted">Loading today's question…</span></div>
-    <div class="sec-h"><h2>Today</h2></div><div class="tiles" id="today"><div class="card tile"><span class="muted">Loading…</span></div></div>
-    <div class="sec-h"><h2>What's been happening</h2><button data-goto="chat">Open chat</button></div><div class="card feed" id="feed"><span class="muted">Loading…</span></div>
+    <div class="card qotd" id="qotd"><div class="skel-line" style="width:30%"></div><div class="skel-line" style="height:22px;width:70%"></div><div class="skel-line" style="height:44px"></div></div>
+    <div class="sec-h"><h2>Today</h2></div><div class="tiles" id="today"><div class="card tile skel"></div><div class="card tile skel"></div><div class="card tile skel"></div><div class="card tile skel"></div></div>
+    <div class="sec-h"><h2>What's been happening</h2><button data-goto="chat">Open chat</button></div><div class="card feed" id="feed"><div class="skel-line"></div><div class="skel-line"></div><div class="skel-line" style="width:60%"></div></div>
   </div>`;
   wireHeader();
   $$("[data-p]").forEach(b => b.onclick = () => personSheet(byId(+b.dataset.p)));
@@ -366,7 +366,7 @@ function personSheet(m) {
       <div class="well" style="text-align:center"><b>${(m.battery ?? -1) >= 0 ? m.battery + "%" : "—"}</b><div class="tiny muted">battery</div></div>
       <div class="well" style="text-align:center"><b>${p ? esc(p.emoji) : "📍"}</b><div class="tiny muted">${p ? esc(p.name) : "not at a place"}</div></div>
       <div class="well" style="text-align:center"><b>${m.screen && !m.screen.hidden ? mins(m.screen.today) : "—"}</b><div class="tiny muted">screen today</div></div></div>
-    <div class="acts" style="flex-wrap:wrap">${!mine ? `<button class="btn" id="pchat">💬 Message</button>` : ""}${m.location ? `<button class="btn" id="pmap">📍 On the map</button>` : ""}${!mine && !m.location ? `<button class="btn" id="pping">📍 Ask where</button>` : ""}${!mine ? `<button class="btn" id="pkudos">💜 Thanks</button>` : ""}
+    <div class="acts" style="flex-wrap:wrap">${!mine ? `<button class="btn" id="pchat">💬 Message</button>` : ""}${m.location ? `<button class="btn" id="pmap">📍 On the map</button>` : ""}${m.location && !mine ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${m.location.lat},${m.location.lng}">🧭 Directions</a>` : ""}${!mine && !m.location ? `<button class="btn" id="pping">📍 Ask where</button>` : ""}${!mine ? `<button class="btn" id="pkudos">💜 Thanks</button>` : ""}
       ${meIs("parent") && m.role === "child" ? `<button class="btn" id="pcrit">🛡️ Check in on them</button>` : ""}</div>
     ${!mine ? `<label class="lbl">Send ${esc(first(m.name))} something</label><div class="row wrap waves">${["👋", "❤️", "🤗", "😘", "🎉", "🌟", "😂", "💪"].map(e => `<button class="chip" data-wave="${e}">${e}</button>`).join("")}</div>` : ""}
     <div id="ptl"></div>`, (sc, close) => {
@@ -438,9 +438,11 @@ async function viewChat() {
   $("#main").innerHTML = `<div class="view">${header("Chat", "")}
     <div class="thread-bar"><button class="chip ${S.thread ? "" : "on"}" data-t="0">🏠 Family</button>${others.map(m => `<button class="chip ${S.thread === m.id ? "on" : ""}" data-t="${m.id}">${esc(m.emoji)} ${esc(first(m.name))}</button>`).join("")}</div>
     <div class="chat card" style="padding:12px"><div class="msgs" id="msgs"><div class="empty">Loading…</div></div>
+      <div class="quickr" id="qr">${["🚗 On my way", "👍 OK", "📞 Call me", "⏱️ 5 more minutes", "🏠 Home soon", "❤️ Love you"].map(t => `<button class="chip" type="button">${t}</button>`).join("")}</div>
       <form class="composer" id="cmp"><label class="icon-btn" title="Photo">${I.photo}<input type="file" accept="image/*" id="cph" hidden></label><input class="field" id="ctext" placeholder="Message ${S.thread ? esc(first(byId(S.thread)?.name)) : "the family"}" autocomplete="off" maxlength="600"><button class="icon-btn" style="color:var(--accent)">${I.send}</button></form></div></div>`;
   wireHeader();
   $$("[data-t]").forEach(b => b.onclick = () => { S.thread = +b.dataset.t; viewChat(); });
+  $$("#qr button").forEach(b => b.onclick = async () => { await go(() => api("/api/messages", "POST", { body: b.textContent, to: S.thread || undefined })); loadMsgs(); });
   $("#cmp").onsubmit = async e => {
     e.preventDefault(); const t = $("#ctext").value.trim(); if (!t) return;
     $("#ctext").value = "";
@@ -637,13 +639,32 @@ async function viewMe() {
 }
 
 /* ---------------------------------------------------------------- Family: calendar, album, places, routines, report, moods */
-const SUBS = [["calendar", "📅 Calendar"], ["lists", "🛒 Lists"], ["album", "🖼️ Album"], ["routines", "⚙️ Routines"], ["report", "📊 Report"], ["moods", "💜 Moods"]];
+const SUBS = [["calendar", "📅 Calendar"], ["lists", "🛒 Lists"], ["reminders", "⏰ Reminders"], ["album", "🖼️ Album"], ["routines", "⚙️ Routines"], ["report", "📊 Report"], ["moods", "💜 Moods"]];
 function viewFamily() {
   $("#main").innerHTML = `<div class="view">${header("Family", esc(S.fam.name))}<div class="subnav">${SUBS.map(([k, t]) => `<button class="chip ${S.sub === k ? "on" : ""}" data-s="${k}">${t}</button>`).join("")}</div><div id="sub"></div></div>`;
   wireHeader();
   $$("[data-s]").forEach(b => b.onclick = () => show("family", b.dataset.s));
-  const SUBV = { calendar: subCalendar, lists: subLists, album: subAlbum, routines: subRoutines, report: subReport, moods: subMoods };
+  const SUBV = { calendar: subCalendar, lists: subLists, reminders: subReminders, album: subAlbum, routines: subRoutines, report: subReport, moods: subMoods };
   (SUBV[S.sub] || subCalendar)();
+}
+async function subReminders() {
+  const d = await api("/api/reminders").catch(() => ({ reminders: [] })), list = d.reminders || [];
+  if (!$("#sub")) return;
+  const people = meIs("parent") ? S.members : [S.me];
+  $("#sub").innerHTML = `<div class="card"><h2>New reminder</h2><div class="muted small" style="margin-bottom:14px">${meIs("parent") ? "For you or anyone in the family. Opal pings them at the time." : "Opal pings you at the time."}</div>
+      <form id="rmf"><input class="field" id="rmt" maxlength="200" placeholder="Practise piano, take medicine, bring PE kit…" autocomplete="off">
+      <div class="row wrap" style="margin-top:12px;gap:8px" id="rmw">${people.map((m, i) => `<button type="button" class="chip ${m.id === S.me.id ? "on" : ""}" data-m="${m.id}">${esc(m.emoji)} ${esc(first(m.name))}</button>`).join("")}</div>
+      <div class="row wrap" style="margin-top:12px;gap:8px" id="rmq"><button type="button" class="chip" data-q="15">In 15 min</button><button type="button" class="chip" data-q="60">In 1 hour</button><button type="button" class="chip" data-q="tonight">Tonight 7 pm</button><button type="button" class="chip" data-q="tomorrow">Tomorrow 8 am</button></div>
+      <div class="row" style="margin-top:12px"><input class="field" type="datetime-local" id="rmd"><button class="btn primary">Set</button></div></form></div>
+    <div class="sec-h"><h2>Coming up</h2></div>
+    <div class="list">${list.map(r => { const m = byId(r.member); return `<div class="item"><div class="t-ic">⏰</div><div class="grow"><div class="t1">${esc(r.text)}</div><div class="t2">${m ? esc(m.emoji + " " + first(m.name)) + " · " : ""}${dayName(r.at)} · ${clock(r.at)}</div></div><button class="btn sm" data-delrm="${r.id}" aria-label="Delete">✕</button></div>`; }).join("") || `<div class="card empty small">No reminders yet.</div>`}</div>`;
+  let who = S.me.id;
+  const dt = $("#rmd"), setAt = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60e3); dt.value = z.toISOString().slice(0, 16); };
+  setAt(new Date(Date.now() + 60 * 60e3));
+  $$("#rmw button").forEach(b => b.onclick = () => { who = +b.dataset.m; $$("#rmw button").forEach(x => x.classList.toggle("on", x === b)); });
+  $$("#rmq button").forEach(b => b.onclick = () => { const q = b.dataset.q, d = new Date(); if (q === "tonight") { d.setHours(19, 0, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1); } else if (q === "tomorrow") { d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); } else d.setTime(Date.now() + +q * 60e3); setAt(d); $$("#rmq button").forEach(x => x.classList.toggle("on", x === b)); });
+  $("#rmf").onsubmit = async e => { e.preventDefault(); const at = new Date(dt.value).getTime() / 1000; if (await go(() => api("/api/reminders", "POST", { member: who, text: $("#rmt").value, at }), "Reminder set ⏰")) subReminders(); };
+  $$("[data-delrm]").forEach(b => b.onclick = async () => { await go(() => api(`/api/reminders/${b.dataset.delrm}`, "DELETE")); subReminders(); });
 }
 async function subLists() {
   const d = await api("/api/list").catch(() => ({ items: [] })), items = d.items || [];
@@ -799,7 +820,7 @@ async function viewSettings() {
     <div class="sec-h"><h2>Sign in on other devices</h2></div><div class="card" id="signin"><div class="muted small">Loading…</div></div>
     <div class="sec-h"><h2>Account</h2></div><div class="card row between"><div><h3>Legion account</h3><div class="muted small">One sign-in for every app made by Legion.</div></div><button class="btn sm" id="legion">Open</button></div>
     <div class="sec-h"><h2>Apps</h2></div><div class="card"><div class="list"><a class="item" href="/download" style="text-decoration:none;color:inherit"><div class="t-ic">🤖</div><div class="grow"><div class="t1">Opal for Android</div><div class="t2">Location, SOS and screen time on the phone</div></div></a><a class="item" href="#" id="dlwin" style="text-decoration:none;color:inherit"><div class="t-ic">💻</div><div class="grow"><div class="t1">Opal tracker for Windows</div><div class="t2">Screen time, locks and paused games on computers</div></div></a></div></div>
-    <div class="acts" style="margin-top:26px"><button class="btn danger" id="out">Sign out</button></div><p class="tiny faint" style="text-align:center;margin-top:18px">Opal · made by Awsaa</p></div>`;
+    <div class="acts" style="margin-top:26px"><button class="btn danger" id="out">Sign out</button></div><p class="tiny faint" style="text-align:center;margin-top:18px">Opal ${(VERSION / 10).toFixed(1)} · made by Awsaa · <button class="tiny accent" id="chkup" style="font-weight:800">Check for updates</button></p></div>`;
   wireHeader();
   $$("#th button").forEach(b => b.onclick = () => { if (b.dataset.t === "night") document.documentElement.dataset.look = "night"; else delete document.documentElement.dataset.look; store("opal_look", b.dataset.t); viewSettings(); });
   $("#shr").onclick = async () => { await go(() => api("/api/sharing", "POST", { state: me.share === "on" ? "off" : "on" })); await refresh(); viewSettings(); };
@@ -811,6 +832,7 @@ async function viewSettings() {
   $("#pushb").onclick = () => go(enablePush, "Alerts are on");
   $("#legion").onclick = () => window.HUB && window.HUB.open ? window.HUB.open() : toast("Not available right now");
   paintSignin();
+  $("#chkup").onclick = () => checkUpdate(true);
   $("#dlwin").onclick = async e => { e.preventDefault(); const r = await go(() => api("/api/devices/code", "POST", {})); location.href = "/download/windows" + (r ? "?c=" + r.code : ""); };
   $("#out").onclick = async () => { if (await ask("Sign out?", "You can join again with an invite code.", "Sign out")) signOut(); };
 }
@@ -871,13 +893,47 @@ async function loop() {
   }
 }
 ["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => addEventListener(ev, () => { const was = Date.now() - S.lastInput > 30 * 60e3; S.lastInput = Date.now(); if (was && S.running) refresh().then(() => show(S.view)); }, { passive: true }));
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S.running) refresh().then(() => { checkSOS(); if (!document.querySelector(".scrim")) show(S.view); }).catch(() => { }); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && S.pendingUpdate) applyUpdate(); if (!document.hidden && S.running) checkUpdate(); if (!document.hidden && S.running) refresh().then(() => { checkSOS(); if (!document.querySelector(".scrim")) show(S.view); }).catch(() => { }); });
 
+/* ---------------------------------------------------------------- updates: the installed app updates itself, it is never reinstalled */
+const installedApp = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches || navigator.standalone === true;
+let updateShown = false;
+async function applyUpdate() {
+  try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) { await reg.update().catch(() => { }); if (reg.waiting) reg.waiting.postMessage({ type: "update-now" }); } } catch (e) { }
+  try { for (const k of await caches.keys()) if (k.startsWith("opal-v")) await caches.delete(k); } catch (e) { }
+  store("opal_updating", "1"); setTimeout(() => location.reload(), 350);
+}
+async function checkUpdate(manual) {
+  const v = await fetch("/api/opal/version", { cache: "no-store" }).then(r => r.json()).catch(() => null);
+  if (!v) { if (manual) toast("Couldn't check for updates right now"); return null; }
+  if (v.version <= VERSION) { if (manual) toast(`You have the newest Opal (${v.name}) ✓`); return v; }
+  if (!installedApp() && !manual) { if (document.hidden) applyUpdate(); else S.pendingUpdate = true; return v; }      // in a browser tab: quietly take the new version next time the tab is in the background
+  if (updateShown) return v; updateShown = true;
+  const bar = document.createElement("div"); bar.className = "updbar dk";
+  bar.innerHTML = `<div class="gem">${I.orb}</div><div class="grow"><b>Opal ${esc(v.name)} is ready</b><div class="small muted">${esc((v.notes[0] && v.notes[0].items.map(i => i[1]).join(" · ")) || "New features and fixes")}</div></div><button class="btn primary sm" id="updgo">Update</button><button class="icon-btn" id="updx" aria-label="Later" style="width:34px;height:34px">✕</button>`;
+  document.body.append(bar);
+  $("#updgo", bar).onclick = () => { $("#updgo", bar).textContent = "Updating…"; applyUpdate(); };
+  $("#updx", bar).onclick = () => bar.remove();
+  return v;
+}
+async function whatsNew() {                                        // once, right after an update (never on a first install: that already has everything)
+  const seen = +store("opal_seen") || (store("opal_view") ? 72 : 0); store("opal_seen", String(VERSION));      // used Opal before this check existed: that was 7.2
+  const updating = store("opal_updating"); store("opal_updating", null);
+  if (!seen || seen >= VERSION) { if (updating) toast("Opal is up to date ✓"); return; }
+  const v = await fetch("/api/opal/version").then(r => r.json()).catch(() => null); if (!v) return;
+  const fresh = v.notes.filter(n => n.version > seen && n.version <= VERSION);
+  if (!fresh.length) return;
+  sheet(`<div class="row" style="gap:14px"><div class="gem-lg" style="width:54px;height:54px;border-radius:18px">${I.orb}</div><div><div class="tiny muted" style="font-weight:800;letter-spacing:.1em;text-transform:uppercase">Updated</div><h2>What's new in Opal ${esc(fresh[0].name)}</h2></div></div>
+    <div class="list" style="margin-top:20px">${fresh.flatMap(n => n.items).map(([e, t, d]) => `<div class="row" style="align-items:flex-start;gap:14px"><div class="t-ic">${e}</div><div><b>${esc(t)}</b><div class="small muted">${esc(d)}</div></div></div>`).join("")}</div>
+    <div class="acts"><button class="btn primary" data-close>Let's go</button></div>`);
+  rain("✨", 16);
+}
 async function start() {
   if (!S.token) return welcome(new URLSearchParams(location.search).get("join") ? "join" : "start");
   try { await refresh(); } catch (e) { if (!S.token) return; $("#root").innerHTML = `<div class="gate dk"><div class="in"><div class="gem-lg" style="margin:0 auto">${I.orb}</div><h1 style="font-size:32px">Opal can't reach the server</h1><p class="muted">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">Try again</button></div></div>`; return; }
   if (store("opal_gate") === "1" && !installed()) return gate();
   shell(); show(S.view); checkSOS();
+  if (!window.OPAL_SHOT) { whatsNew(); setTimeout(() => checkUpdate(), 4000); setInterval(() => checkUpdate(), 30 * 60e3); }
   if (window.OPAL_SOS_TEST) { const k = S.members.find(m => m.id !== S.me.id) || S.me; setTimeout(() => sosOverlay({ from: k.id, name: k.name, emoji: k.emoji, lat: k.location && k.location.lat, lng: k.location && k.location.lng, test: 1 }), 300); }
   S.running = !window.OPAL_SHOT; if (S.running) loop();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => { });

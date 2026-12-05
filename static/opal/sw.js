@@ -1,14 +1,15 @@
 /* Opal offline worker. It keeps the app itself, the map library and every map tile you have looked at,
    so the laptop app opens and shows the last thing it saw even with no connection. Live data (/api) is never cached here:
    the page keeps its own snapshot and message queue. */
-const VERSION = "opal-v5";
-const SHELL = ["/app", "/static/opal/opal.css?v=5", "/static/opal/opal.js?v=5", "/static/opal/opal.svg", "/static/opal/opal-192.png", "/manifest.webmanifest",
+const VERSION = "opal-v6";
+const SHELL = ["/app", "/static/opal/opal.css?v=6", "/static/opal/opal.js?v=6", "/static/opal/opal.svg", "/static/opal/opal-192.png", "/manifest.webmanifest",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css", "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"];
 const TILES = "hb-tiles-v1", TILE_LIMIT = 900;
 
 self.addEventListener("install", e => {
-  e.waitUntil((async () => { const c = await caches.open(VERSION); await Promise.allSettled(SHELL.map(u => c.add(u))); self.skipWaiting(); })());
+  e.waitUntil((async () => { const c = await caches.open(VERSION); await Promise.allSettled(SHELL.map(u => c.add(new Request(u, { cache: "reload" })))); })());     // a fresh download always gets the newest files
 });
+self.addEventListener("message", e => { if (e.data && e.data.type === "update-now") self.skipWaiting(); });     // the page asks: "Update" was tapped
 self.addEventListener("activate", e => {
   e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== VERSION && k !== TILES) await caches.delete(k); await self.clients.claim(); })());
 });
@@ -34,7 +35,7 @@ self.addEventListener("fetch", e => {
   }
   if (url.origin === location.origin && (url.pathname === "/app" || url.pathname.startsWith("/static/opal/") || url.pathname === "/manifest.webmanifest")) {
     e.respondWith((async () => {                                                // our own files: newest when online, saved copy when not
-      try { const r = await fetch(req); if (r.ok) { const c = r.clone(); caches.open(VERSION).then(x => x.put(req, c)); } return r; }
+      try { const r = await fetch(req, { cache: "no-cache" }); if (r.ok) { const c = r.clone(); caches.open(VERSION).then(x => x.put(req, c)); } return r; }
       catch (err) { return (await caches.match(req)) || (req.mode === "navigate" ? await caches.match("/app") : null) || new Response("Offline", { status: 503 }); }
     })());
   }

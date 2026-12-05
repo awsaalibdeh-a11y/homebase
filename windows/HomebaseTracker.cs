@@ -246,7 +246,7 @@ static class Native
 
 class App : ApplicationContext
 {
-    public const int Build = 30;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
+    public const int Build = 31;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
     const string DefaultServer = "https://opal-production-a971c0d2.up.railway.app";      // Opal moved to Railway (the old Render address still works: same family database)
     const string OldServer = "https://homebase-family.onrender.com";
     const int ActiveSeconds = 150;
@@ -372,7 +372,9 @@ class App : ApplicationContext
         if (profiles.Count > 1) PickPerson(false);                              // two kids, one laptop: ask who is sitting down
         LoadToday(); LoadCustom();
         MakeTray();
-        if (LastShownBuild() != Build) { SetShownBuild(Build); Say("Opal is on", (cur == null ? "" : cur.Name + ": ") + "counting only playing and watching. Right-click the icon near the clock to see what it counts.", 10, null, null); }
+        int was = LastShownBuild();
+        if (was > 0 && was != Build) { SetShownBuild(Build); Say("✨ Opal updated", "It updated itself, nothing to reinstall. New: full-screen SOS alerts on every screen, and Opal opens in your own browser.", 12, "Open Opal", delegate { OpenApp(); }); }
+        else if (was != Build) { SetShownBuild(Build); Say("Opal is on", (cur == null ? "" : cur.Name + ": ") + "counting only playing and watching. Right-click the icon near the clock to see what it counts.", 10, null, null); }
         new Thread(Loop) { IsBackground = true }.Start();
     }
 
