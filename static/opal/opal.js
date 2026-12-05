@@ -5,7 +5,7 @@
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
-const VERSION = 81;
+const VERSION = 82;
 // screenshots of the made-up test family on a developer's own computer only: /app#t=<token>&v=<view>
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.hash.startsWith("#t=")) { const h = new URLSearchParams(location.hash.slice(1)); try { localStorage.setItem("hb_token", h.get("t")); if (h.get("v")) localStorage.setItem("opal_view", h.get("v")); if (h.get("s")) localStorage.setItem("opal_sub", h.get("s")); if (h.get("th")) localStorage.setItem("opal_look", h.get("th")); if (h.get("g")) localStorage.setItem("opal_gate", "1"); if (h.get("sos")) window.OPAL_SOS_TEST = true; } catch (e) { } window.OPAL_SHOT = true; try { sessionStorage.setItem("legion.splash", "1"); } catch (e) { } history.replaceState(null, "", location.pathname); }
 const S = { token: store("hb_token") || "", me: null, fam: null, members: [], places: [], view: store("opal_view") || "home", sub: store("opal_sub") || "calendar", thread: 0, msgs: [], cursor: -1, rest: { quiet: 7, until: 0 }, lastInput: Date.now(), running: false, map: null, mini: null, imgs: {}, ai: [], sosSeen: {} };
@@ -538,7 +538,8 @@ function reactPick(id, x, y) {
 /* ---------------------------------------------------------------- Kids (parents) */
 async function viewKids() {
   const kids = S.members.filter(m => m.role === "child");
-  $("#main").innerHTML = `<div class="view">${header("Kids", "Screen time, locks, jobs and rules")}${kids.length ? "" : `<div class="card empty"><div class="big">🧒</div>No children in the family yet. Invite them from Settings.</div>`}<div id="board"></div><div class="grid" id="kidl"></div>
+  $("#main").innerHTML = `<div class="view">${header("Kids", "Screen time, locks, jobs and rules")}${kids.length ? "" : `<div class="card empty"><div class="big">🧒</div>No children in the family yet. Invite them from Settings.</div>`}<div id="asks82"></div><div id="risk82"></div><div id="board"></div><div class="grid" id="kidl"></div>
+    <div class="acts left" style="margin-top:14px"><button class="btn" id="ets"><span class="ic">${I.clock}</span>Earned time</button><button class="btn" id="elog"><span class="ic">${I.listi}</span>Activity log</button><button class="btn" id="efoc"><span class="ic">${I.pause}</span>Family time</button></div>
     <div class="sec-h"><h2>Jobs</h2><button id="addj">+ New job</button></div><div class="list" id="jobs"></div>
     <div class="sec-h"><h2>Rewards</h2><button id="addr">+ New reward</button></div><div class="list" id="rewards"></div>
     <div class="sec-h"><h2>House rules</h2><button id="editr">Edit</button></div><div class="card" id="rules"><span class="muted">Loading…</span></div></div>`;
@@ -555,7 +556,7 @@ async function viewKids() {
         ${k.screen && k.screen.hidden ? `<div class="lockbar" style="color:var(--mute)">${esc(first(k.name))} switched screen time sharing off</div>` : `<div class="bars">${days.map(d => `<div><i class="${lim && d.sec > lim * 60 ? "over" : ""}" style="height:${Math.max(3, d.sec / top * 100)}%"></i><span>${new Date(d.key).toLocaleDateString([], { weekday: "narrow" })}</span></div>`).join("")}</div>`}
         ${k.lock ? `<div class="lockbar">🔒 Locked until ${clock(k.lock.until)} <button class="btn sm" data-unlock="${k.id}" style="margin-left:auto">Unlock</button></div>` : ""}
         ${(k.blocks || []).length ? `<div class="lockbar">⏸ Paused: ${k.blocks.map(b => esc(b.label || b.key)).slice(0, 4).join(", ")}${k.blocks.length > 4 ? "…" : ""} <button class="btn sm" data-unblock="${k.id}" style="margin-left:auto">Resume</button></div>` : ""}
-        <div class="kid-actions"><button data-lock="${k.id}"><span class="ic">${I.lock}</span>Lock devices</button><button data-pause="${k.id}"><span class="ic">${I.pause}</span>Pause games</button><button data-limit="${k.id}"><span class="ic">${I.timer}</span>Daily limit</button><button data-devs="${k.id}"><span class="ic">${I.laptop}</span>Computers</button><button data-ins="${k.id}"><span class="ic">${I.trend}</span>Insights</button></div></div></div>`;
+        <div class="kid-actions"><button data-lock="${k.id}"><span class="ic">${I.lock}</span>Lock devices</button><button data-pause="${k.id}"><span class="ic">${I.pause}</span>Pause games</button><button data-limit="${k.id}"><span class="ic">${I.timer}</span>Daily limit</button><button data-devs="${k.id}"><span class="ic">${I.laptop}</span>Computers</button><button data-ins="${k.id}"><span class="ic">${I.trend}</span>Insights</button><button data-act="${k.id}"><span class="ic">${I.chart}</span>Activity</button></div></div></div>`;
   }).join("");
   $$("[data-lock]").forEach(b => b.onclick = () => lockSheet(byId(+b.dataset.lock)));
   $$("[data-pause]").forEach(b => b.onclick = () => pauseSheet(byId(+b.dataset.pause)));
@@ -564,6 +565,9 @@ async function viewKids() {
   $$("[data-ins]").forEach(b => b.onclick = () => insightsSheet(byId(+b.dataset.ins), (rules.limits || {})[+b.dataset.ins] || 0));
   $$("[data-unlock]").forEach(b => b.onclick = async () => { await go(() => api(`/api/lock/${b.dataset.unlock}/release`, "POST"), "Unlocked"); await refresh(); viewKids(); });
   $$("[data-unblock]").forEach(b => b.onclick = async () => { const k = byId(+b.dataset.unblock); for (const bl of k.blocks || []) await api(`/api/blocks/${bl.id}`, "DELETE").catch(() => { }); toast("Games back on"); await refresh(); viewKids(); });
+  $$("[data-act]").forEach(b => b.onclick = () => activitySheet(byId(+b.dataset.act)));
+  $("#ets").onclick = timeSettingsSheet; $("#elog").onclick = () => show("family", "log"); $("#efoc").onclick = focusSheet;
+  paintAsks($("#asks82")); paintRisk($("#risk82"));
   jobsList(chores, kids); rewardsList(rewards); leaderboard(kids, chores, rewards);
   $("#rules").innerHTML = rules.text ? `<div style="white-space:pre-wrap;line-height:1.7">${esc(rules.text)}</div>` : `<span class="muted">No rules yet. Write a few the whole family can see.</span>`;
   $("#editr").onclick = () => sheet(`<h2>House rules</h2><p class="muted small">Everyone in the family can read these.</p><textarea class="field" id="rt" rows="7" maxlength="1500">${esc(rules.text || "")}</textarea><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rok">Save</button></div>`, (sc, close) => { $("#rok", sc).onclick = async () => { if (await go(() => api("/api/rules", "POST", { text: $("#rt", sc).value }), "Rules saved")) { close(); viewKids(); } }; });
@@ -679,21 +683,23 @@ async function viewMe() {
     <div class="card kid"><div class="ring" style="--p:${lim ? Math.min(100, today / (lim * 60) * 100) : 0}"><span>${mins(today)}<small>${lim ? "of " + mins(lim * 60) : "today"}</small></span></div>
       <div><h2>Screen time</h2><div class="muted small">Only playing and watching count. Schoolwork never does.${me.screen && me.screen.top ? " Most today: " + esc(me.screen.top) : ""}</div>
         <div class="row wrap" style="margin-top:12px">${st && st.days && st.days[0] ? st.days[0].apps.slice(0, 5).map(a => `<span class="chip">${esc(a.label)} · ${mins(a.sec)}</span>`).join("") : '<span class="muted small">Nothing counted today.</span>'}</div></div></div>
+    ${meIs("child") ? `<div class="sec-h"><h2>Time bank</h2><button id="mylog">Activity log</button></div><div class="card" id="bank82"></div>` : ""}
     <div class="sec-h"><h2>My jobs</h2><span class="pts">${(rewards.mine && rewards.mine.balance) || (chores.points || {})[me.id] || 0} pts</span></div><div class="list" id="jobs"></div>
     <div class="sec-h"><h2>Rewards</h2></div><div class="list" id="rewards"></div>
     <div class="sec-h"><h2>Our rules</h2></div><div class="card">${rules.text ? `<div style="white-space:pre-wrap;line-height:1.7">${esc(rules.text)}</div>` : '<span class="muted">No rules yet.</span>'}</div></div>`;
   wireHeader();
   const a = $("#askun"); if (a) a.onclick = () => go(() => api("/api/lock/ask", "POST", {}), "Asked your parents");
   jobsList(chores, []); rewardsList(rewards);
+  if (meIs("child")) { paintBank($("#bank82")); $("#mylog").onclick = () => show("family", "log"); }
 }
 
 /* ---------------------------------------------------------------- Family: calendar, album, places, routines, report, moods */
-const SUBS = [["calendar", "Calendar"], ["profiles", "Profiles"], ["challenges", "Challenges"], ["lists", "Lists"], ["reminders", "Reminders"], ["album", "Album"], ["medical", "Medical ID"], ["routines", "Routines"], ["report", "Report"], ["moods", "Moods"]];
+const SUBS = [["calendar", "Calendar"], ["profiles", "Profiles"], ["challenges", "Challenges"], ["lists", "Lists"], ["reminders", "Reminders"], ["album", "Album"], ["medical", "Medical ID"], ["routines", "Routines"], ["report", "Report"], ["moods", "Moods"], ["log", "Activity log"]];
 function viewFamily() {
   $("#main").innerHTML = `<div class="view">${header("Family", esc(S.fam.name))}<div class="subnav">${SUBS.map(([k, t]) => `<button class="chip ${S.sub === k ? "on" : ""}" data-s="${k}">${t}</button>`).join("")}</div><div id="sub"></div></div>`;
   wireHeader();
   $$("[data-s]").forEach(b => b.onclick = () => show("family", b.dataset.s));
-  const SUBV = { calendar: subCalendar, profiles: subProfiles, challenges: subChallenges, medical: subMedical, lists: subLists, reminders: subReminders, album: subAlbum, routines: subRoutines, report: subReport, moods: subMoods };
+  const SUBV = { calendar: subCalendar, profiles: subProfiles, challenges: subChallenges, medical: subMedical, lists: subLists, reminders: subReminders, album: subAlbum, routines: subRoutines, report: subReport, moods: subMoods, log: subLog };
   (SUBV[S.sub] || subCalendar)();
 }
 async function subReminders() {
@@ -918,7 +924,7 @@ async function refresh() {
   S.fam = d.family; S.members = d.members; S.places = d.places || []; S.me = S.members.find(m => m.id === d.me);
   return d;
 }
-const REDRAW = { walk: ["home", "map"], walk_done: ["home", "map"], challenge: ["family"], location: ["home", "map"], member: ["home", "kids", "me", "map"], place: ["home", "map"], status: ["home"], chores: ["kids", "me"], routine: ["family"], list: ["home", "family"] };
+const REDRAW = { walk: ["home", "map"], walk_done: ["home", "map"], challenge: ["family"], location: ["home", "map"], member: ["home", "kids", "me", "map"], place: ["home", "map"], status: ["home"], chores: ["kids", "me"], ask: ["kids"], routine: ["family"], list: ["home", "family"] };
 async function loop() {
   while (S.running) {
     if (resting()) { await new Promise(r => setTimeout(r, 15000)); continue; }
@@ -936,6 +942,8 @@ async function loop() {
         if (e.type === "wave") { rain(e.payload.emoji || "👋", 30); toast(`${e.payload.emoji || "👋"} ${e.payload.name || "Someone"} sent you this`); }
         if (e.type === "question" && S.view === "home") paintQuestion();
         if ((e.type === "walk" || e.type === "walk_done" || e.type === "expect_ok") && e.payload && e.payload.title) toast(e.payload.title);
+        if (e.type === "focus") { S.focus = { until: e.payload.until || 0 }; focusBar(); if (e.payload.by !== S.me.id) toast(e.payload.until ? `${e.payload.name} started family time` : "Family time ended"); }
+        if (e.type === "kudos" && e.payload && e.payload.title && !e.payload.member) toast(e.payload.title);
         if (e.type === "opal") toast("✨ " + (e.payload.text || ""));
         if (e.type === "place") toast(`${e.payload.emoji || "📍"} ${e.payload.name} ${e.payload.kind === "arrive" ? "arrived at" : "left"} ${e.payload.place}`);
         for (const v of REDRAW[e.type] || []) views.add(v);
@@ -1000,7 +1008,7 @@ function palette() {
   const views = [["🏠", "Home", () => show("home")], ["📍", "Map", () => show("map")], ["💬", "Chat", () => show("chat")], [meIs("parent") ? "🛡️" : "🙂", meIs("parent") ? "Kids" : "Me", () => show(meIs("parent") ? "kids" : "me")],
     ["✨", "Ask Opal", () => show("ai")], ["⚙️", "Settings", () => show("settings")], ...SUBS.map(([k, t]) => ["·", t, () => show("family", k)])];
   const acts = [["✅", "Check in: I'm OK", checkIn], ["🚶", "Start a safe walk", walkSheet], ["💭", "Set my status", statusSheet], ["🏁", "New family challenge", () => { show("family", "challenges"); setTimeout(() => challengeSheet(), 250); }],
-    ["⏰", "New reminder", () => show("family", "reminders")], ["🖼️", "Play the album slideshow", async () => { const d = await api("/api/album").catch(() => ({ photos: [] })); (d.photos || []).length ? slideshow(d.photos) : toast("No photos yet"); }],
+    ["⏸", "Start family time", focusSheet], ...(meIs("child") ? [["⏱", "Ask for more time", () => askTimeSheet()], ["📝", "Study quiz", () => quizSheet()]] : []), ["⏰", "New reminder", () => show("family", "reminders")], ["🖼️", "Play the album slideshow", async () => { const d = await api("/api/album").catch(() => ({ photos: [] })); (d.photos || []).length ? slideshow(d.photos) : toast("No photos yet"); }],
     ["🌙", "Switch light / night", () => { const n = document.documentElement.dataset.look === "night"; if (n) delete document.documentElement.dataset.look; else document.documentElement.dataset.look = "night"; store("opal_look", n ? "opal" : "night"); }]];
   const el = document.createElement("div"); el.className = "pal scrim";
   el.innerHTML = `<div class="card pal-box"><div class="pal-in">${I.search}<input id="palq" placeholder="Search people, places, pages, actions…" autocomplete="off"><kbd>Esc</kbd></div><div class="pal-list" id="pall"></div></div>`;
@@ -1198,7 +1206,8 @@ async function paintKidHome() {
   el.innerHTML = `<div class="kh"><div class="kh-pts"><b>${pts}</b><small>points</small>${next ? `<div class="kh-next">${next.cost - pts} more for ${esc(next.emoji || "🎁")} ${esc(next.title)}</div>` : ""}</div>
       <div class="kh-ring"><div class="ring sm" style="--p:${pct};--c:${pct >= 100 ? "var(--bad)" : "var(--accent)"}"><span>${mins(today)}<small>${lim ? "of " + mins(lim * 60) : "today"}</small></span></div></div>
       <div class="kh-jobs"><b>${jobs.length ? `${jobs.length} job${jobs.length === 1 ? "" : "s"} to do` : "No jobs right now 🎉"}</b>${jobs.slice(0, 3).map(j => `<div class="small">${esc(j.emoji || "🧹")} ${esc(j.title)} <span class="accent">+${j.points}</span></div>`).join("")}<button class="btn sm" id="khme" style="margin-top:8px">Open Me</button></div></div>
-    ${c ? `<div class="kh-ch"><span style="font-size:22px">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.title)}</b><div class="tiny muted">${(c.checks[me.id] || []).length} of ${c.days} days</div></div><button class="btn ${doneToday ? "" : "primary"} sm" id="khch">${doneToday ? "✓ Done today" : "Mark today done"}</button></div>` : ""}`;
+    ${c ? `<div class="kh-ch"><span style="font-size:22px">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.title)}</b><div class="tiny muted">${(c.checks[me.id] || []).length} of ${c.days} days</div></div><button class="btn ${doneToday ? "" : "primary"} sm" id="khch">${doneToday ? "✓ Done today" : "Mark today done"}</button></div>` : ""}<div id="khbank"></div>`;
+  paintBank($("#khbank"), true);
   $("#khme").onclick = () => show("me");
   const b = $("#khch"); if (b) b.onclick = async () => { const r = await go(() => api(`/api/opal/challenges/${c.id}/check`, "POST")); if (r && r.checked) rain("⭐", 14); paintKidHome(); };
 }
@@ -1559,12 +1568,166 @@ function viewPrivacy() {
   wireHeader(); $("#pvback").onclick = () => show("settings");
 }
 
+/* ---------------------------------------------------------------- 8.2: earned time, asks, activity, safety cards, the shared log, family time */
+const BADGE = { productive: "Productive", creative: "Creative", social: "Social", passive: "Passive" };
+const SUBJECTS = [["maths", "Maths"], ["science", "Science"], ["english", "English"], ["history", "History"], ["geography", "Geography"]];
+
+async function paintBank(el, compact) {
+  if (!el) return;
+  const [b, a] = await Promise.all([api("/api/opal/bank").catch(() => null), api("/api/opal/asks").catch(() => ({ asks: [] }))]);
+  if (!b) { el.innerHTML = ""; return; }
+  const s = b.settings || {}, open = (a.asks || []).filter(x => x.status === "open");
+  const earn = [s.reading && `<button class="btn sm" data-b="read"><span class="ic">${I.listi}</span>I read</button>`, s.homework && `<button class="btn sm" data-b="hw"><span class="ic">${I.check}</span>Homework photo</button>`,
+    s.quiz && `<button class="btn sm" data-b="quiz"><span class="ic">${I.bubble}</span>Quiz</button>`].filter(Boolean).join("");
+  el.innerHTML = `<div class="bank"><div class="bank-n"><b>${b.balance}</b><small>min saved</small></div>
+      <div class="grow"><div class="acts left">${s.asks ? `<button class="btn primary sm" data-b="ask"><span class="ic">${I.clock}</span>Ask for time</button>` : ""}${s.grace ? `<button class="btn sm" data-b="grace" ${b.grace_used ? "disabled" : ""}><span class="ic">${I.timer}</span>${b.grace_used ? "Round finished" : "Finish the round +10"}</button>` : ""}${b.balance >= 5 ? `<button class="btn sm" data-b="spend">Use saved time</button>` : ""}</div>
+        ${earn ? `<div class="acts left" style="margin-top:6px">${earn}${compact ? "" : `<button class="btn sm" data-b="help"><span class="ic">${I.bubble}</span>Study helper</button><button class="btn sm" data-b="brk">Break idea</button>`}</div>` : ""}
+        ${open.length ? `<div class="tiny muted" style="margin-top:6px">Waiting for a parent: ${open.map(x => x.kind === "time" ? `${x.minutes} min` : x.kind === "reading" ? "reading" : "homework").join(", ")}</div>` : ""}</div></div>
+    ${!compact && (b.history || []).length ? `<div class="ledger">${b.history.slice(0, 6).map(h => `<div><span class="${h.delta > 0 ? "accent" : ""}">${h.delta > 0 ? "+" : ""}${h.delta}</span>${esc(h.why)}<time>${ago(h.at)}</time></div>`).join("")}</div>` : ""}`;
+  const on = (k, f) => { const x = $(`[data-b="${k}"]`, el); if (x) x.onclick = f; };
+  const again = () => paintBank(el, compact);
+  on("ask", () => askTimeSheet(again));
+  on("grace", async () => { const r = await go(() => api("/api/opal/grace", "POST"), "+10 minutes to finish the round"); if (r) again(); });
+  on("spend", () => sheet(`<h2>Use saved time</h2><p class="muted small">You have ${b.balance} minutes saved. They're added to today.</p><div class="row wrap" id="sp">${[5, 10, 15, 30, 60].filter(n => n <= b.balance).map(n => `<button class="chip" data-n="${n}">${n} min</button>`).join("")}</div><div class="acts"><button class="btn" data-close>Cancel</button></div>`,
+    (sc, close) => $$("[data-n]", sc).forEach(x => x.onclick = async () => { if (await go(() => api("/api/opal/bank/spend", "POST", { minutes: +x.dataset.n }), `+${x.dataset.n} min today`)) { close(); again(); } })));
+  on("read", () => sheet(`<h2>I read</h2><p class="muted small">A parent checks it, then half the minutes you read go into your bank.</p><label class="lbl">How long?</label><div class="row wrap" id="rm">${[15, 20, 30, 45, 60].map(n => `<button class="chip" data-n="${n}">${n} min</button>`).join("")}</div><label class="lbl">What did you read?</label><input class="field" id="rn" maxlength="120" placeholder="Book or chapter"><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rok">Send</button></div>`,
+    (sc, close) => { let n = 0; pickRow(sc, "#rm", x => n = +x.dataset.n); $("#rok", sc).onclick = async () => { if (!n) return toast("How long did you read?"); if (await go(() => api("/api/opal/asks", "POST", { kind: "reading", minutes: n, note: $("#rn", sc).value }), "Sent to your parents")) { close(); again(); } }; }));
+  on("hw", () => sheet(`<h2>Homework done</h2><p class="muted small">Take a photo of your finished homework. When a parent says yes, you get 15 minutes.</p><input type="file" accept="image/*" capture="environment" id="hf" class="field"><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="hok">Send</button></div>`,
+    (sc, close) => { $("#hok", sc).onclick = async () => { const f = $("#hf", sc).files[0]; if (!f) return toast("Add a photo first"); const up = await go(async () => api("/api/images", "POST", { image: await fileToData(f) })); if (up && up.url && await go(() => api("/api/opal/asks", "POST", { kind: "homework", image: up.url }), "Sent to your parents")) { close(); again(); } }; }));
+  on("quiz", () => quizSheet(again));
+  on("help", tutorSheet);
+  on("brk", async () => { const r = await go(() => api("/api/opal/break")); if (r) sheet(`<h2>Break idea</h2><p style="font-size:17px;line-height:1.5">${esc(r.idea)}</p><div class="acts"><button class="btn" id="bn">Another</button><button class="btn primary" data-close>Done</button></div>`, (sc, close) => { $("#bn", sc).onclick = async () => { const n = await api("/api/opal/break").catch(() => null); if (n) $("p", sc).textContent = n.idea; }; }); });
+}
+
+async function askTimeSheet(after) {
+  const st = await api("/api/opal/settings").catch(() => ({ reasons: [] }));
+  sheet(`<h2>Ask for more time</h2><label class="lbl">How much?</label><div class="row wrap" id="am">${[10, 15, 20, 30, 45, 60].map(n => `<button class="chip" data-n="${n}">${n} min</button>`).join("")}</div>
+    <label class="lbl">Why?</label><div class="row wrap" id="ar">${(st.reasons || []).map(r => `<button class="chip" data-r="${esc(r)}">${esc(r)}</button>`).join("")}</div>
+    <input class="field" id="an" maxlength="160" placeholder="Anything else? (optional)" style="margin-top:10px"><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="aok">Ask</button></div>`, (sc, close) => {
+    let n = 0, r = ""; pickRow(sc, "#am", x => n = +x.dataset.n); pickRow(sc, "#ar", x => r = x.dataset.r);
+    $("#aok", sc).onclick = async () => { if (!n) return toast("How many minutes?"); if (await go(() => api("/api/opal/asks", "POST", { kind: "time", minutes: n, reason: r, note: $("#an", sc).value }), "Asked your parents")) { close(); after && after(); } };
+  });
+}
+
+function quizSheet(after) {
+  sheet(`<h2>Study quiz</h2><p class="muted small">Get all three right to earn 15 minutes (up to twice a day).</p><div class="row wrap" id="qs">${SUBJECTS.map(([k, t], i) => `<button class="chip ${i ? "" : "on"}" data-k="${k}">${t}</button>`).join("")}</div><div id="qq" style="margin-top:12px"></div><div class="acts"><button class="btn" data-close>Close</button><button class="btn primary" id="qgo">Start</button></div>`, (sc, close) => {
+    let subj = "maths", quiz = null; pickRow(sc, "#qs", x => subj = x.dataset.k);
+    $("#qgo", sc).onclick = async () => {
+      if (!quiz) {
+        $("#qgo", sc).disabled = true; quiz = await go(() => api("/api/opal/quiz", "POST", { subject: subj })); $("#qgo", sc).disabled = false; if (!quiz) return;
+        $("#qq", sc).innerHTML = (quiz.subject !== subj ? `<div class="tiny muted">The ${subj} helper is off, so here's maths.</div>` : "") + quiz.questions.map((q, i) => `<div class="qz"><b>${i + 1}. ${esc(q.q)}</b>${q.options.length ? `<div class="row wrap" data-qo="${i}">${q.options.map(o => `<button class="chip" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>` : `<input class="field" data-qi="${i}" inputmode="numeric" autocomplete="off">`}</div>`).join("");
+        quiz.questions.forEach((q, i) => { if (q.options.length) pickRow(sc, `[data-qo="${i}"]`, x => (quiz.pick = quiz.pick || [])[i] = x.dataset.v); });
+        $("#qgo", sc).textContent = "Check"; return;
+      }
+      if (quiz.done) return close();
+      const answers = quiz.questions.map((q, i) => q.options.length ? (quiz.pick || [])[i] || "" : $(`[data-qi="${i}"]`, sc).value);
+      const r = await go(() => api(`/api/opal/quiz/${quiz.id}`, "POST", { answers })); if (!r) return;
+      quiz.done = true;
+      $$(".qz", sc).forEach((el, i) => el.insertAdjacentHTML("beforeend", `<div class="tiny ${r.marks[i] ? "accent" : "bad"}">${r.marks[i] ? "Right" : "Answer: " + esc(r.answers[i])}</div>`));
+      $("#qq", sc).insertAdjacentHTML("beforeend", `<p><b>${r.score} of ${r.of}.</b> ${r.minutes ? `+${r.minutes} minutes in your bank.` : r.score === r.of ? "Great work (today's quiz minutes are used up)." : "Try another one!"}</p>`);
+      if (r.minutes) rain("⭐", 14);
+      $("#qgo", sc).textContent = "Done"; after && after();
+    };
+  });
+}
+
+function tutorSheet() {
+  sheet(`<h2>Study helper</h2><p class="muted small">It explains and gives hints. It won't just do your homework.</p><textarea class="field" id="tq" rows="3" maxlength="600" placeholder="What are you stuck on?"></textarea><div id="ta" class="tutor"></div><div class="acts"><button class="btn" data-close>Close</button><button class="btn primary" id="tok">Ask</button></div>`, (sc) => {
+    $("#tok", sc).onclick = async () => { const q = $("#tq", sc).value.trim(); if (!q) return; $("#ta", sc).textContent = "Thinking…"; const r = await go(() => api("/api/opal/tutor", "POST", { q })); $("#ta", sc).textContent = r ? r.answer : ""; };
+  });
+}
+
+/* ---- parents: requests, safety cards, settings, activity */
+async function paintAsks(el) {
+  if (!el) return;
+  const a = await api("/api/opal/asks").catch(() => ({ asks: [] }));
+  const open = (a.asks || []).filter(x => x.status === "open");
+  if (!open.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="sec-h"><h2>Waiting for you</h2></div><div class="list">${open.map(x => { const k = byId(x.member); return `<div class="item ask"><span>${k ? avatar(k) : ""}</span><div class="grow"><b>${esc(k ? first(k.name) : "")} ${x.kind === "time" ? `asks for ${x.minutes} more minutes` : x.kind === "reading" ? `read for ${x.minutes} minutes` : "finished their homework"}</b>
+      <div class="muted small">${[x.reason, x.note].filter(Boolean).map(esc).join(" · ") || ago(x.at)}${x.kind === "reading" ? ` · earns ${Math.max(5, Math.floor(x.minutes / 2))} min` : x.kind === "homework" ? " · earns 15 min" : ""}</div>${x.image ? `<img class="hwimg" data-src="${esc(x.image)}" alt="Homework photo">` : ""}</div>
+      <div class="acts"><button class="btn sm" data-no="${x.id}">No</button><button class="btn primary sm" data-yes="${x.id}">Yes</button></div></div>`; }).join("")}</div>`;
+  hydrate(el);
+  $$("[data-yes],[data-no]", el).forEach(b => b.onclick = async () => { const ok = !!b.dataset.yes; if (await go(() => api(`/api/opal/asks/${b.dataset.yes || b.dataset.no}`, "POST", { ok }), ok ? "Said yes" : "Said no")) paintAsks(el); });
+}
+
+const RISK_HELP = { self_harm: "Find a quiet moment and ask how they're feeling. Listen first. If you think they're in danger, call your local emergency number.", bullying: "Ask about their friends and online groups, without taking the phone. Save screenshots if it continues and talk to the school.",
+  adult: "Stay calm. Explain why some things aren't OK to send or ask for, and that they can always come to you without getting in trouble.", grooming: "Ask gently who they've been talking to. Don't confront the other person; keep the messages and report the account.",
+  scam: "Remind them never to share passwords or codes, and that free game currency offers are almost always scams." };
+async function paintRisk(el) {
+  if (!el) return;
+  const r = await api("/api/risk").catch(() => ({ alerts: [] }));
+  const fresh = (r.alerts || []).filter(a => !a.seen).slice(0, 4);
+  if (!fresh.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="sec-h"><h2>Worth a gentle chat</h2></div><div class="list">${fresh.map(a => `<div class="item risk"><span class="ic">${I.alert}</span><div class="grow"><b>${esc(first(a.name))}: ${esc(a.what)}</b>
+      <div class="muted small">${a.where ? esc(a.where) + " · " : ""}${ago(a.at)}. ${esc(RISK_HELP[a.cat] || "Check in with them.")}</div>
+      <div class="snip hidden">${esc(a.snippet || "")}</div></div><div class="acts"><button class="btn sm" data-snip>Show words</button><button class="btn sm" data-seen="${a.id}">Done</button></div></div>`).join("")}</div>
+    <div class="tiny muted" style="margin-top:6px">Opal only flags a short snippet when it matches a safety pattern. Everything else stays private.</div>`;
+  $$("[data-snip]", el).forEach(b => b.onclick = () => { const s = b.closest(".item").querySelector(".snip"); s.classList.toggle("hidden"); b.textContent = s.classList.contains("hidden") ? "Show words" : "Hide"; });
+  $$("[data-seen]", el).forEach(b => b.onclick = async () => { await api(`/api/risk/${b.dataset.seen}/seen`, "POST").catch(() => { }); paintRisk(el); });
+}
+
+const TOGGLE_TXT = { asks: ["Asking for more time", "Kids can ask with a reason; you say yes or no"], grace: ["Finish the round", "+10 minutes once a day so a match isn't cut off"], rollover: ["Weekend rollover", "Up to 30 unused weekday minutes move to the weekend"],
+  reading: ["Reading earns minutes", "Half the time they read, after you confirm"], homework: ["Homework photos", "15 minutes for finished homework you approve"], quiz: ["Study quizzes", "15 minutes for three right answers, twice a day"],
+  creative: ["Creating bonus", "10 minutes for every 30 spent making things (drawing, music, video)"], lowbattery: ["Last ping at 3%", "You get their location before the phone dies"] };
+async function timeSettingsSheet() {
+  const st = await go(() => api("/api/opal/settings")); if (!st) return;
+  sheet(`<h2>Earned time</h2><p class="muted small">Ways kids can earn or ask for screen time. Every change shows in the activity log, for you and them.</p><div class="toggles">${Object.entries(TOGGLE_TXT).map(([k, [t, d]]) => `<label class="tg"><div class="grow"><b>${t}</b><div class="muted small">${d}</div></div><input type="checkbox" data-t="${k}" ${st.settings[k] ? "checked" : ""}></label>`).join("")}</div><div class="acts"><button class="btn primary" data-close>Done</button></div>`,
+    sc => $$("[data-t]", sc).forEach(x => x.onchange = () => go(() => api("/api/opal/settings", "POST", { [x.dataset.t]: x.checked }), "Saved")));
+}
+
+async function activitySheet(k) {
+  if (!k) return;
+  const d = await go(() => api(`/api/opal/activity?member=${k.id}`)); if (!d) return;
+  const t = d.today, sums = t.sums, tot = Math.max(1, t.total);
+  const seg = ["productive", "creative", "social", "passive"].map(b => sums[b] ? `<i class="b-${b}" style="width:${sums[b] / tot * 100}%" title="${BADGE[b]} ${mins(sums[b])}"></i>` : "").join("");
+  sheet(`<div class="row">${avatar(k)}<div class="grow"><h2>${esc(first(k.name))} today</h2><div class="muted small">From app names only. Opal never sees what's inside an app.</div></div><div class="score"><b>${t.score === null ? "–" : t.score}</b><small>usefulness</small></div></div>
+    <ol class="digest">${d.digest.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+    ${t.total ? `<div class="mix">${seg}</div><div class="mix-key">${Object.keys(BADGE).map(b => `<span><i class="b-${b}"></i>${BADGE[b]} ${mins(sums[b])}</span>`).join("")}</div>` : ""}
+    <label class="lbl">Apps today</label>${t.apps.length ? `<div class="tl">${t.apps.map(a => `<div><span class="badge b-${a.badge}">${BADGE[a.badge]}</span><div class="grow"><b>${esc(a.label)}</b><div class="tiny muted">${esc(a.context)} · last used ${clock(a.last)}</div></div><b>${mins(a.sec)}</b></div>`).join("")}</div>` : `<div class="muted small">Nothing counted today.</div>`}
+    <label class="lbl">Usefulness this week</label><div class="bars">${d.week.slice().reverse().map(w => `<div title="${w.day}: ${w.score === null ? "no screen time" : w.score}"><i style="height:${w.score === null ? 3 : Math.max(3, w.score)}%"></i><span>${new Date(w.day).toLocaleDateString([], { weekday: "narrow" })}</span></div>`).join("")}</div>
+    ${d.advice.length ? `<label class="lbl">Suggestions</label><div class="list">${d.advice.map((a, i) => `<div class="item"><div class="grow"><b>${esc(a.title)}</b><div class="muted small">${esc(a.text)}</div></div><button class="btn sm" data-adv="${i}">${a.action === "bonus" ? "Give it" : a.action === "toggle" ? "Turn on" : "Open"}</button></div>`).join("")}</div>` : ""}
+    <label class="lbl">Talk about it</label><div class="well">${esc(d.prompt)}</div>
+    <div class="tiny muted" style="margin-top:8px">Score: learning and creating count fully, messaging half, watching and games don't.</div>
+    <div class="acts"><button class="btn primary" data-close>Done</button></div>`, (sc, close) => {
+    $$("[data-adv]", sc).forEach(b => b.onclick = async () => { const a = d.advice[+b.dataset.adv];
+      if (a.action === "routines") { close(); return show("family", "routines"); }
+      if (a.action === "limit") { close(); const rules = await api("/api/rules").catch(() => ({ limits: {} })); return limitSheet(k, rules); }
+      if (await go(() => api("/api/opal/advice", "POST", { member: k.id, ...a }), "Done")) b.disabled = true; });
+  });
+}
+
+/* ---- the activity log (both ways) */
+async function subLog() {
+  const el = $("#sub"); el.innerHTML = `<div class="card empty">Loading…</div>`;
+  const d = await api("/api/opal/audit").catch(() => ({ items: [] }));
+  el.innerHTML = `<p class="muted small" style="margin:0 0 12px">${meIs("parent") ? "Every rule change, lock and request. Kids see the entries about them too." : "Every change your parents make to your rules shows here, and so do your requests."}</p>
+    ${(d.items || []).length ? `<div class="card feed">${d.items.map(i => `<div class="ev"><time>${new Date(i.at * 1000).toLocaleDateString([], { day: "numeric", month: "short" })} ${clock(i.at)}</time><div class="grow">${esc(i.text)}</div></div>`).join("")}</div>` : `<div class="card empty">Nothing yet. Changes to rules, locks and requests will appear here.</div>`}`;
+}
+
+/* ---- family time (focus mode) */
+function focusSheet() {
+  const on = S.focus && S.focus.until > Date.now() / 1000;
+  sheet(`<h2>Family time</h2><p class="muted small">Dinner, homework or a film: notifications that can wait are held for everyone until it ends. SOS and safety alerts always come through.</p>
+    ${on ? `<p><b>On until ${clock(S.focus.until)}</b></p><div class="acts"><button class="btn" data-close>Keep it on</button><button class="btn primary" id="fend">End now</button></div>` : `<div class="row wrap" id="fm">${[30, 60, 90, 120].map(n => `<button class="chip" data-n="${n}">${n} min</button>`).join("")}</div><div class="acts"><button class="btn" data-close>Cancel</button></div>`}`, (sc, close) => {
+    const f = async n => { const r = await go(() => api("/api/opal/focus", "POST", { minutes: n }), n ? "Family time started" : "Family time ended"); if (r) { S.focus = { until: r.until }; close(); focusBar(); } };
+    $$("[data-n]", sc).forEach(b => b.onclick = () => f(+b.dataset.n)); const e = $("#fend", sc); if (e) e.onclick = () => f(0);
+  });
+}
+async function loadFocus() { const s = await api("/api/opal/settings").catch(() => null); if (s) S.focus = { until: s.focus_until || 0 }; focusBar(); }
+function focusBar() {
+  let bar = $("#focusbar"); const on = S.focus && S.focus.until > Date.now() / 1000;
+  if (!on) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement("button"); bar.id = "focusbar"; bar.className = "focusbar"; bar.onclick = focusSheet; document.body.append(bar); }
+  bar.innerHTML = `<span class="ic">${I.pause}</span>Family time until ${clock(S.focus.until)}`;
+  clearTimeout(focusBar.t); focusBar.t = setTimeout(focusBar, Math.max(5000, (S.focus.until - Date.now() / 1000) * 1000 + 500));
+}
+
 async function start() {
   if (!S.token) return welcome(new URLSearchParams(location.search).get("join") ? "join" : "start");
   try { await refresh(); } catch (e) { if (!S.token) return; $("#root").innerHTML = `<div class="gate dk"><div class="in"><div class="gem-lg" style="margin:0 auto">${I.orb}</div><h1 style="font-size:32px">Opal can't reach the server</h1><p class="muted">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">Try again</button></div></div>`; return; }
   if (store("opal_gate") === "1" && !installed()) return gate();
   androidSave(S.token);
-  shell(); show(S.view); checkSOS();
+  shell(); show(S.view); checkSOS(); loadFocus();
   if (!window.OPAL_SHOT) { whatsNew(); setTimeout(() => checkUpdate(), 4000); setInterval(() => checkUpdate(), 30 * 60e3); }
   if (window.OPAL_SOS_TEST) { const k = S.members.find(m => m.id !== S.me.id) || S.me; setTimeout(() => sosOverlay({ from: k.id, name: k.name, emoji: k.emoji, lat: k.location && k.location.lat, lng: k.location && k.location.lng, test: 1 }), 300); }
   S.running = !window.OPAL_SHOT; if (S.running) loop();

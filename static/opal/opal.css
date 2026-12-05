@@ -826,3 +826,55 @@ select.field { appearance: auto; padding-right: 10px; }
   .app { display: block; } .main { overflow: visible; padding: 0; } body { overflow: visible; background: #fff; }
   .card { box-shadow: none; border: 1px solid #ccc; } .tg-scroll { max-height: none; }
 }
+
+/* ---------------------------------------------------------------- 8.2: time bank, asks, activity, safety cards, family time */
+.acts.left{justify-content:flex-start;flex-wrap:wrap;margin-top:0}
+.bank{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.bank-n{min-width:84px;padding:10px 12px;border:1px solid var(--line,rgba(27,26,23,.1));border-radius:12px;background:var(--sunk,#ece7dd);text-align:center}
+.bank-n b{display:block;font-family:Fraunces,Georgia,serif;font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.bank-n small{color:var(--mute);font-size:11px}
+#khbank{margin-top:14px;padding-top:14px;border-top:1px solid var(--line,rgba(27,26,23,.1))}
+#khbank .bank-n{display:none}
+.ledger{margin-top:12px;border-top:1px solid var(--line,rgba(27,26,23,.1))}
+.ledger div{display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line,rgba(27,26,23,.1));font-size:13px}
+.ledger span{min-width:34px;font-weight:600;font-variant-numeric:tabular-nums}
+.ledger time{margin-left:auto;color:var(--mute);font-size:11px;white-space:nowrap}
+.item.ask,.item.risk{align-items:flex-start;flex-wrap:wrap}
+.item.ask .acts,.item.risk .acts{margin:0;flex-wrap:nowrap}
+.item.risk>.ic{color:var(--bad);width:22px;flex:none;margin-top:2px}
+.snip{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--sunk,#ece7dd);font-size:13px;font-style:italic}
+.hwimg{display:block;max-width:220px;max-height:180px;margin-top:8px;border-radius:8px;border:1px solid var(--line,rgba(27,26,23,.1));object-fit:cover}
+.qz{padding:10px 0;border-bottom:1px solid var(--line,rgba(27,26,23,.1))}
+.qz b{display:block;margin-bottom:8px}
+.qz .field{max-width:160px}
+.tutor{white-space:pre-wrap;line-height:1.55;margin-top:10px;font-size:14px}
+.toggles{display:flex;flex-direction:column;border-top:1px solid var(--line,rgba(27,26,23,.1))}
+.tg{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line,rgba(27,26,23,.1));cursor:pointer}
+.tg input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+.score{text-align:center;padding:6px 12px;border:1px solid var(--line,rgba(27,26,23,.1));border-radius:12px}
+.score b{display:block;font-family:Fraunces,Georgia,serif;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.score small{font-size:11px;color:var(--mute)}
+.digest{margin:14px 0 4px;padding-left:20px;line-height:1.55}
+.digest li{margin:3px 0}
+.mix{display:flex;height:10px;border-radius:6px;overflow:hidden;margin-top:12px;background:var(--sunk,#ece7dd)}
+.mix i{display:block;height:100%}
+.mix-key{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12px;color:var(--mute)}
+.mix-key i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.b-productive{background:#2f6b4f}.b-creative{background:#b8743d}.b-social{background:#3f6f86}.b-passive{background:#9b948a}
+.badge{flex:none;min-width:78px;text-align:center;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:600;color:#fffdf8}
+.tl>div{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,rgba(27,26,23,.1))}
+.tl .grow{min-width:0}.tl .grow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.focusbar{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;padding:8px 16px;border-radius:999px;border:0;background:var(--panel,#1b1a17);color:#f1ede6;font:600 13px "Instrument Sans",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:pointer}
+.focusbar .ic{width:16px;height:16px;display:inline-flex}
+@media (max-width:720px){
+  .bank{gap:10px}.bank-n{min-width:70px}
+  .item.ask .acts,.item.risk .acts{width:100%;justify-content:flex-end}
+  .focusbar{top:auto;bottom:84px}
+}
+.acts.left .btn,.item.ask .acts .btn,.item.risk .acts .btn,.bank .acts .btn{flex:0 0 auto}
+.bad{color:var(--bad)}
+@media (max-width:720px){
+  .bank{flex-direction:column;align-items:stretch}
+  .bank-n{display:flex;align-items:baseline;gap:8px;text-align:left;min-width:0}
+  .bank-n b{font-size:26px}
+}

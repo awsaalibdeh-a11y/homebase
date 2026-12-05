@@ -966,8 +966,16 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
         return jsonify(ok=True)
 
     # ------------------------------------------------------------ app updates: the installed app asks "is there a newer Opal?"
-    WEB_VERSION, WEB_NAME = 81, "8.1"
+    WEB_VERSION, WEB_NAME = 82, "8.2"
     WHATS_NEW = [
+        {"version": 82, "name": "8.2", "items": [["", "Ask for more time", "Kids pick how long and why. Parents say yes or no in one tap."],
+                                                 ["", "Finish the round", "Once a day, 10 extra minutes so a match isn't cut off mid-game."],
+                                                 ["", "A time bank", "Kids earn minutes by reading, sending a homework photo, acing a study quiz or making things, and save weekday leftovers for the weekend."],
+                                                 ["", "Study helper and break ideas", "Hints instead of answers, plus offline things to do on a break."],
+                                                 ["", "Activity and usefulness", "Every app tagged Productive, Creative, Social or Passive, a daily score, three-line summary and suggestions."],
+                                                 ["", "Calm safety cards", "Bullying, scams and other worries show as a card with what to do. The words stay hidden until you tap."],
+                                                 ["", "Activity log, both ways", "Every rule change and lock is listed, and kids can see the ones about them."],
+                                                 ["", "Family time", "Holds notifications that can wait for everyone. SOS still gets through. Plus a last location when a phone hits 3%."]]},
         {"version": 81, "name": "8.1", "items": [["🗓️", "A brand-new calendar", "Month, week, day and agenda views, colours for each person, and plans that repeat."],
                                                  ["⏱️", "Plans with an end time", "All-day plans, places with directions, who's going, and reminders before they start."],
                                                  ["⚠️", "Clash warnings", "Opal tells you when the same person is booked twice."],

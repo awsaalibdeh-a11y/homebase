@@ -1588,7 +1588,8 @@ RISK_PATTERNS = {
     "adult": r"\b(nudes?|send (me )?(nudes|pics of you|a pic of you)|sexy (pic|photo)s?|naked|porn\w*|onlyfans|sext\w*)\b",
     "grooming": r"\b(don'?t tell (your )?(mum|mom|dad|parents|anyone)|(our|a) (little )?secret|delete (this|these|our|the) (chat|messages?|texts?)|are you (home )?alone|how old are you|meet (me )?(up )?(alone|in person|somewhere)|what'?s your (home )?address|i'?ll buy you|(add|move|switch|talk) (me )?(on|to) (snap(chat)?|whatsapp|insta(gram)?|telegram|discord|kik))\b",
 }
-RISK_NAMES = {"self_harm": "signs of self-harm", "bullying": "bullying", "adult": "adult content", "grooming": "grooming patterns"}
+RISK_PATTERNS["scam"] = r"\b(gift ?cards?|free (robux|v-?bucks|skins?|diamonds)|verify your account|you('ve| have)? won|claim your (prize|reward)|send (me )?(your )?(password|login|code)|what'?s your password|(bank|card) (details|number)|crypto ?(wallet|invest)|double your money)\b"
+RISK_NAMES = {"self_harm": "signs of self-harm", "bullying": "bullying", "adult": "adult content", "grooming": "grooming patterns", "scam": "a possible scam"}
 SUPPORT = ("It sounds like things might be really hard right now. You are not alone. Please talk to a parent or another adult you trust. "
            "If you are in danger right now, call your local emergency number. You can also call or text a free helpline (for example 988 in the US and Canada, or Childline 0800 1111 in the UK).")
 
@@ -4791,6 +4792,8 @@ def noor_app_unlink():
 
 import opal  # noqa: E402  (Opal's routines, assistant and weekly report)
 opal.register(sys.modules[__name__])
+import opal2  # noqa: E402  (8.2: time bank, asks, activity, focus, shared log)
+opal2.register(sys.modules[__name__])
 
 
 @app.get("/health")
