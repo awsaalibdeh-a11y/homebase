@@ -31,9 +31,14 @@ Compress(app)
 import hubguard  # noqa: E402  (the owner's universal switches, kept in Cramly)
 hubguard.install(app, "homebase")
 app.config["MAX_CONTENT_LENGTH"] = 1536 * 1024                      # room for one chat photo (a JPEG up to 900 KB is about 1.2 MB as text); everything else is tiny
-VERSION_CODE = int(os.environ.get("APP_VERSION_CODE", "20"))      # what Android compares (a plain counter)
-VERSION_NAME = os.environ.get("APP_VERSION_NAME", "8.0")           # what people see: a whole number is a big update, a decimal is a small one
+VERSION_CODE = int(os.environ.get("APP_VERSION_CODE", "21"))      # what Android compares (a plain counter)
+VERSION_NAME = os.environ.get("APP_VERSION_NAME", "8.3")           # what people see: a whole number is a big update, a decimal is a small one
 CHANGELOG = [                                                         # newest first; shown on the install and update page
+    {"v": "8.3", "date": "5 Dec 2026", "big": False, "title": "Phone protections", "items": [
+        "Screen Shield: on-phone checks that close explicit, violent, self-harm, hateful or scam pages (nothing on screen is ever uploaded).",
+        "Kinder habits: scroll speed bumps, app cool-downs, eye breaks, slow-feed notification digests, a bedtime taper and night message curfew.",
+        "Safety: crash check, driving mode, hearing guard, a silent SOS tile, scam-link and unkind-message warnings, and a lock-screen medical card.",
+        "Family tools: a tech agreement, bounties, proposals, check-ins, a watch list, presets for trips and exams, and trusted-adult arrival links."]},
     {"v": "8.0", "date": "5 Dec 2026", "big": True, "title": "Opal 8: the big one", "items": [
         "The Android app now shows the new Opal, and gets every new feature the moment it ships. Location, SOS alerts and screen time still run on the phone.",
         "A new design: smaller and calmer on computers, a proper app feel on phones.",
@@ -82,6 +87,7 @@ def current():
         return None
     h = db.hash_token(token)
     m = db.one(select(db.members).where(db.members.c.token_hash == h))
+    g.device = None
     if m:
         return m
     d = db.one(select(db.devices).where(db.devices.c.token_hash == h))
@@ -90,6 +96,7 @@ def current():
         return None
     if d:
         db.run(update(db.devices).where(db.devices.c.id == d["id"]).values(last_seen=time.time()))
+        g.device = d
         return db.one(select(db.members).where(db.members.c.id == d["member_id"]))
     return None
 
@@ -1329,6 +1336,9 @@ def day_total(member_id, day):
     return sum(r["sec"] for r in db.many(select(db.screentime).where(db.screentime.c.member_id == member_id, db.screentime.c.day == day)))
 
 
+SCREEN_ACTIVE = {}                                                    # (member, device) -> last time leisure minutes grew there
+
+
 @app.post("/api/screentime")
 @need
 def post_screentime():
@@ -1340,6 +1350,10 @@ def post_screentime():
     apps = [a for a in (b.get("apps") or []) if isinstance(a, dict)][:80]
     now = time.time()
     before = day_total(g.m["id"], day)
+    dev = getattr(g, "device", None)
+    device = (f"{'Laptop' if dev['kind'] == 'windows' else 'Tablet' if dev['kind'] == 'tablet' else 'Device'}: {dev['name']}" if dev and dev["kind"] != "signin" else
+              str(request.headers.get("X-Opal-Device") or ("Phone" if request.headers.get("X-Homebase-Version") else "Browser")))[:60]
+    grew = False
     for a in apps:
         pkg = str(a.get("pkg") or "")[:120]
         if not pkg:
@@ -1350,12 +1364,25 @@ def post_screentime():
             sec = 0
         cat = a.get("cat") if a.get("cat") in CATS else "play"
         label = str(a.get("label") or pkg.rsplit(".", 1)[-1])[:60]
-        row = db.one(select(db.screentime).where(db.screentime.c.member_id == g.m["id"], db.screentime.c.day == day, db.screentime.c.pkg == pkg))
+        t = db.screentime.c                                            # one row per app PER DEVICE: YouTube on the phone and on the tablet both count
+        row = db.one(select(db.screentime).where(t.member_id == g.m["id"], t.day == day, t.pkg == pkg, (t.device == device) | (t.device == "") | (t.device.is_(None))).order_by(t.device.desc()))
         if row:
-            db.run(update(db.screentime).where(db.screentime.c.id == row["id"]).values(sec=sec, label=label, cat=cat, updated=now))
+            grew = grew or sec > (row["sec"] or 0) + 20
+            db.run(update(db.screentime).where(db.screentime.c.id == row["id"]).values(sec=sec, label=label, cat=cat, updated=now, device=device))
         else:
-            db.run(insert(db.screentime).values(member_id=g.m["id"], day=day, pkg=pkg, label=label, cat=cat, sec=sec, updated=now))
+            grew = grew or sec > 20
+            db.run(insert(db.screentime).values(member_id=g.m["id"], day=day, pkg=pkg, label=label, cat=cat, sec=sec, updated=now, device=device))
     after = day_total(g.m["id"], day)
+    if grew and g.m["role"] == "child":                              # two screens of games or videos at the same time: both count, and the child is told once
+        key = (g.m["id"], device)
+        SCREEN_ACTIVE[key] = now
+        others = [d for (mid, d), at in SCREEN_ACTIVE.items() if mid == g.m["id"] and d != device and now - at < 180]
+        if others and now - SCREEN_ACTIVE.get((g.m["id"], "_told"), 0) > 1800:
+            SCREEN_ACTIVE[(g.m["id"], "_told")] = now
+            push(g.m["id"], "nudge", {"text": f"Two screens at once ({device} and {others[0]}): both count towards your time. Pick one?"})
+            log_fn = getattr(sys.modules[__name__], "opal_log", None)
+            if log_fn:
+                log_fn(g.m["family_id"], g.m["id"], g.m["id"], "screen", f"{g.m['name']} used games or videos on two screens at once ({device} and {others[0]})")
     base = limit_of(g.m)
     lim = (base + (bonus_minutes(g.m["id"], day) if base else 0)) * 60                       # a reward's extra minutes count, but only when a limit is set
     if g.m["role"] == "child" and lim and before < lim <= after:                                  # reached the daily limit a parent set
@@ -3450,7 +3477,8 @@ def ring_phone(mid):
         return err("You can ring your own phone, or your child's.", 403)
     if limited(f"ring:{g.m['id']}", 8):
         return err("Slow down a little.", 429)
-    push(mid, "ring", {"member": mid, "name": g.m["name"], "title": "\U0001F4F1 Find my phone", "text": f"{g.m['name']} is looking for this phone. Tap Found it to stop."})
+    note = clean((request.get_json(silent=True) or {}).get("note"), 120)
+    push(mid, "ring", {"member": mid, "name": g.m["name"], "note": note, "title": "📱 Find my phone", "text": note or f"{g.m['name']} is looking for this phone. Tap Found it to stop."})
     return jsonify(ok=True)
 
 
@@ -4794,6 +4822,8 @@ import opal  # noqa: E402  (Opal's routines, assistant and weekly report)
 opal.register(sys.modules[__name__])
 import opal2  # noqa: E402  (8.2: time bank, asks, activity, focus, shared log)
 opal2.register(sys.modules[__name__])
+import opal3  # noqa: E402  (8.3: phone protections, contract, bounties, family tools)
+opal3.register(sys.modules[__name__])
 
 
 @app.get("/health")

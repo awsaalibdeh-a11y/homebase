@@ -966,8 +966,16 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
         return jsonify(ok=True)
 
     # ------------------------------------------------------------ app updates: the installed app asks "is there a newer Opal?"
-    WEB_VERSION, WEB_NAME = 82, "8.2"
+    WEB_VERSION, WEB_NAME = 83, "8.3"
     WHATS_NEW = [
+        {"version": 83, "name": "8.3", "items": [["", "Phone protections", "Parents choose them in Kids, Phone protections. They run on the child's Android phone."],
+                                                 ["", "Screen Shield", "Closes explicit, violent, self-harm, hateful or scam pages for 15 seconds. Nothing on screen is uploaded; kids can mark a mistake."],
+                                                 ["", "Healthier habits", "Scroll speed bumps, app cool-downs, 20-20-20 eye breaks, slow-feed digests, a bedtime taper, morning-first and offline time."],
+                                                 ["", "Safety on the go", "Crash check, driving mode, a silent SOS tile, scam-link and unkind-message warnings, late-night check-ins."],
+                                                 ["", "Family agreement and bounties", "Sign a tech agreement together, and post real-world jobs for minutes or cash."],
+                                                 ["", "Proposals and check-ins", "Kids make a fair case for a new limit; everyone shares a High, Low and Learned."],
+                                                 ["", "Family tools", "Check a claim, study together, pause the debate, a wishlist with a 3-day cool-off, presets, arrival links, trial reminders."],
+                                                 ["", "Every screen, one allowance", "Phone, tablet and laptop minutes add up in one place, with device badges and a linked-devices strip."]]},
         {"version": 82, "name": "8.2", "items": [["", "Ask for more time", "Kids pick how long and why. Parents say yes or no in one tap."],
                                                  ["", "Finish the round", "Once a day, 10 extra minutes so a match isn't cut off mid-game."],
                                                  ["", "A time bank", "Kids earn minutes by reading, sending a homework photo, acing a study quiz or making things, and save weekday leftovers for the weekend."],
@@ -1015,5 +1023,6 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
         db.run(delete(checks).where(checks.c.member_id == mid))
 
     core.opal_forget = forget
+    core.add_reminder = add_reminder
     core.opal_on_place = on_place
     core.opal_tick = tick

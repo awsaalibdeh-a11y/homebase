@@ -75,7 +75,7 @@ lists = Table("lists", meta,
 screentime = Table("screentime", meta,                                # time spent actively playing or watching, per child per day per app
     Column("id", Integer, primary_key=True), Column("member_id", Integer, index=True), Column("day", String(10), index=True),
     Column("pkg", String(120)), Column("label", String(60)), Column("cat", String(10), default="play"),   # play | watch | social
-    Column("sec", Integer, default=0), Column("updated", Float))
+    Column("sec", Integer, default=0), Column("updated", Float), Column("device", String(60), default=""))       # which phone, tablet or laptop it was counted on
 locks = Table("locks", meta,                                          # a parent locks a child's devices for a while (at most 4 hours a day)
     Column("id", Integer, primary_key=True), Column("member_id", Integer, index=True), Column("by_id", Integer), Column("family_id", Integer, index=True),
     Column("start", Float), Column("until", Float), Column("ended", Float, default=0),                # ended = lifted early (0 = not lifted)
@@ -231,7 +231,8 @@ for _sql in ("ALTER TABLE members ADD COLUMN rules TEXT DEFAULT ''", "ALTER TABL
             "ALTER TABLE members ADD COLUMN safe_dns VARCHAR(80) DEFAULT ''", "ALTER TABLE members ADD COLUMN safe_dns_at FLOAT DEFAULT 0",
             "ALTER TABLE members ADD COLUMN eta_min INTEGER DEFAULT 0", "ALTER TABLE members ADD COLUMN eta_until FLOAT DEFAULT 0",
             "ALTER TABLE members ADD COLUMN sos_until FLOAT DEFAULT 0", "ALTER TABLE members ADD COLUMN offline_told BOOLEAN DEFAULT FALSE",
-            "ALTER TABLE members ADD COLUMN critical_at FLOAT DEFAULT 0", "ALTER TABLE members ADD COLUMN critical_by INTEGER DEFAULT 0", "ALTER TABLE plans ADD COLUMN via VARCHAR(20) DEFAULT ''", "ALTER TABLE integrations ADD COLUMN scopes VARCHAR(60) DEFAULT 'meals'"):
+            "ALTER TABLE members ADD COLUMN critical_at FLOAT DEFAULT 0", "ALTER TABLE members ADD COLUMN critical_by INTEGER DEFAULT 0", "ALTER TABLE plans ADD COLUMN via VARCHAR(20) DEFAULT ''", "ALTER TABLE integrations ADD COLUMN scopes VARCHAR(60) DEFAULT 'meals'",
+            "ALTER TABLE screentime ADD COLUMN device VARCHAR(60) DEFAULT ''"):
     try:
         with engine.begin() as _c:
             _c.exec_driver_sql(_sql)

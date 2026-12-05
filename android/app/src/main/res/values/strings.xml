@@ -2,4 +2,5 @@
 <resources>
     <string name="sos_widget">A big SOS button. It opens Opal on a 3-second countdown, then tells your family with your live location.</string>
     <string name="family_widget">Everyone in the family and where they are, from Opal.</string>
+    <string name="shield_description">Opal Screen Shield reads the text on screen, only on this phone and only while games, videos, feeds, browsers or chat apps are open. If it sees explicit, violent, self-harm, hateful or scam content it closes the app and pauses it for 15 seconds. It also reminds you before you type a phone number, address or card number into another app. Nothing on your screen is saved or uploaded: your parents only see the app name, the time and the kind of thing that was blocked.</string>
 </resources>

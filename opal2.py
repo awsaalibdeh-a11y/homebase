@@ -220,6 +220,9 @@ def register(core):
         for i in range(1, 8):
             d = today - datetime.timedelta(days=i)
             apps = by.get(d.isoformat(), [])
+            lang = sum(r["sec"] for r in apps if re.search(r"duolingo|babbel|memrise|busuu|lingq|rosetta|drops|mondly|hellotalk|tandem|pimsleur", f"{r['label']} {r['pkg']}".lower())) / 60
+            if lang >= 10:                                          # learning a language earns a bonus on top (half the time again, up to 20)
+                credit(m, min(20, int(lang // 2)), f"Language practice on {d.strftime('%A')}", f"lang:{d.isoformat()}")
             if c.get("creative"):
                 made = sum(r["sec"] for r in apps if classify(r["label"], r["pkg"], r["cat"])[0] == "creative") / 60
                 n = int(made // 30)
@@ -458,7 +461,7 @@ def register(core):
         for r in rows:
             badge, ctx = classify(r["label"], r["pkg"], r["cat"])
             sums[badge] += r["sec"]
-            apps.append({"label": r["label"] or r["pkg"], "sec": r["sec"], "badge": badge, "context": ctx, "last": r["updated"]})
+            apps.append({"label": r["label"] or r["pkg"], "sec": r["sec"], "badge": badge, "context": ctx, "last": r["updated"], "device": r.get("device") or ""})
         total = sum(sums.values())
         score = round((sums["productive"] + sums["creative"] + .5 * sums["social"]) / total * 100) if total else None
         return {"day": day, "total": total, "sums": sums, "score": score, "apps": apps}

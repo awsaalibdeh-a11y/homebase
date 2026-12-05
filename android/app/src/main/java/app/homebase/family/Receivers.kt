@@ -23,6 +23,7 @@ class ActionReceiver : BroadcastReceiver() {
         val app = context.hb
         when (intent.action) {
             "ring_ok" -> CriticalAlarm.stop(context)
+            "crash_ok" -> CrashCheck.ok(context)
             "critical_ok" -> {
                 CriticalAlarm.stop(context)
                 val pending = goAsync()

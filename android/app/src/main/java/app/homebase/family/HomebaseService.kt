@@ -53,6 +53,8 @@ class HomebaseService : Service() {
             onSos = { scope.launch { runCatching { hb.api.send("sos", "I need help", 0) } } })
     }
     private val screenTracker by lazy { ScreenTimeTracker(this) }
+    val guardian by lazy { Guardian(this) }
+    private var guardianJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -70,12 +72,17 @@ class HomebaseService : Service() {
                 delay(2500)
             }
         }
+        if (guardianJob?.isActive != true) { guardian.registerInstalls(); guardianJob = scope.launch {
+            var n = 0
+            while (isActive) { runCatching { guardian.tick() }; if (n++ % 24 == 0) runCatching { OpalListener.tick(this@HomebaseService) }; delay(2500) }
+        } }
         if (screenJob?.isActive != true) screenJob = scope.launch { while (isActive) { runCatching { screenTracker.tick() }; delay(30_000) } }
         return START_STICKY
     }
 
     override fun onDestroy() {
         runCatching { lockOverlay.hide() }
+        runCatching { guardian.stop() }
         scope.cancel()
         locationClient?.stop()
         super.onDestroy()
@@ -148,6 +155,7 @@ class HomebaseService : Service() {
 
     private suspend fun sendFix(fix: Location) {
         val now = System.currentTimeMillis()
+        if (!hb.store.isParent && fix.hasSpeed()) withContext(Dispatchers.Main) { runCatching { guardian.onFix(fix.speed) } }
         val moved = lastSent?.distanceTo(fix) ?: 1e9f
         val sos = hb.state.me?.sos == true
         val farEnough = if (sendEveryMs > 300_000L) 1000f else 150f
@@ -308,7 +316,9 @@ class HomebaseService : Service() {
             "online" -> Notifications.post(this, Notifications.CH_MESSAGES, "✅ ${p.str("name")}'s phone is back online", "", "map")
             "critical" -> { app.state.refreshFamily(); withContext(Dispatchers.Main) { CriticalAlarm.start(this@HomebaseService, p.str("name")) } }
             "critical_ok" -> Notifications.post(this, Notifications.CH_ALERTS, "✅ ${p.str("name")} is OK", "They answered your Critical Check-In.", "map")
-            "ring" -> withContext(Dispatchers.Main) { CriticalAlarm.start(this@HomebaseService, p.str("name"), findPhone = true) }
+            "ring" -> withContext(Dispatchers.Main) { CriticalAlarm.start(this@HomebaseService, p.str("name"), findPhone = true, note = p.str("note")) }
+            "guard" -> runCatching { guardian.refresh(force = true) }
+            "focus" -> { GuardState.focusUntil = p.dbl("until"); runCatching { guardian.refresh(force = true) } }
             "walk", "walk_done", "walk_late", "walk_still", "expect_ok", "expect_late", "speeding", "wallet", "wallet_request", "kudos", "bedtime", "homework_due" -> {
                 if (e.type.startsWith("walk")) app.state.refreshFamily()
                 val loud = e.type in setOf("walk_late", "walk_still", "expect_late", "speeding")

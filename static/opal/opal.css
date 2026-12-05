@@ -878,3 +878,20 @@ select.field { appearance: auto; padding-right: 10px; }
   .bank-n{display:flex;align-items:baseline;gap:8px;text-align:left;min-width:0}
   .bank-n b{font-size:26px}
 }
+
+
+/* ---------------------------------------------------------------- 8.3 */
+.field.inl{display:inline-block;width:auto;min-width:64px;padding:4px 8px;margin:0 2px;height:auto}
+.tg .grow .field:not(.inl){width:100%}
+.contract{white-space:pre-wrap;line-height:1.7;font-size:15px}
+.tools{display:flex;flex-direction:column;gap:14px}
+.tools .card h2{margin:0 0 4px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.tbl th,.tbl td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line,rgba(27,26,23,.1))}
+.tbl th{color:var(--mute);font-weight:600;font-size:12px}
+.item.done .grow{opacity:.55;text-decoration:line-through}
+.item.hll{align-items:flex-start}
+.dot{width:10px;height:10px;border-radius:50%;background:#c9c2b6;flex:none}.dot.ok{background:var(--accent)}
+.pill{display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid var(--line,rgba(27,26,23,.1));font-size:12px;background:var(--sunk,#ece7dd)}
+.pill.live{border-color:var(--accent);color:var(--accent)}
+.dev{display:inline-block;padding:0 6px;border-radius:6px;background:var(--sunk,#ece7dd);font-size:10.5px;font-weight:600;color:var(--ink,#1b1a17)}
