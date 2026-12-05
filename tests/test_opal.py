@@ -112,5 +112,12 @@ class Opal(unittest.TestCase):
         r = self.c.get("/download/windows?c=" + code)
         self.assertIn(f"Opal-{code}.exe", r.headers.get("Content-Disposition", ""))
 
+    def test_parent_sees_childs_computers_but_child_cannot_see_parents(self):
+        code = self.c.post("/api/devices/code", headers=self.mum, json={"member": self.kid_id}).get_json()["code"]
+        self.c.post("/api/devices/claim", json={"code": code, "name": "Sam's PC"})
+        names = [d["name"] for d in self.c.get(f"/api/devices?member={self.kid_id}", headers=self.mum).get_json()["devices"]]
+        self.assertIn("Sam's PC", names)
+        self.assertEqual(self.c.get(f"/api/devices?member={self.mum_id}", headers=self.kid).status_code, 403)
+
 if __name__ == "__main__":
     unittest.main()

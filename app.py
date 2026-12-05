@@ -732,8 +732,16 @@ def device_status():
 @app.get("/api/devices")
 @need
 def list_devices():
-    rows = [d for d in db.many(select(db.devices).where(db.devices.c.member_id == g.m["id"]).order_by(db.devices.c.id)) if d["kind"] != "signin"]
-    return jsonify(devices=[{"id": d["id"], "name": d["name"], "kind": d["kind"], "created": d["created"], "last_seen": d["last_seen"]} for d in rows])
+    who = g.m                                                          # a parent can see a child's linked computers (and their apps, for pausing games)
+    want = request.args.get("member", "")
+    if want.isdigit() and int(want) != g.m["id"]:
+        t = same_family(int(want))
+        if not t or g.m["role"] != "parent":
+            return err("Not allowed.", 403)
+        who = t
+    rows = [d for d in db.many(select(db.devices).where(db.devices.c.member_id == who["id"]).order_by(db.devices.c.id)) if d["kind"] != "signin"]
+    return jsonify(devices=[{"id": d["id"], "name": d["name"], "kind": d["kind"], "created": d["created"], "last_seen": d["last_seen"],
+                             "status": d["status"] or "", "version": d["version"] or "", "apps": d["apps"] or "[]"} for d in rows])
 
 
 @app.delete("/api/devices/<int:did>")
