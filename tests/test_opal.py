@@ -89,6 +89,28 @@ class Opal(unittest.TestCase):
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
             self.assertEqual(self.c.post("/api/opal/ask", headers=self.mum, json={"q": "hi"}).status_code, 503)
 
+    def test_password_signin_same_account_for_30_days(self):
+        u = "mum" + str(int(time.time() * 1000) % 100000)
+        self.assertEqual(self.c.post("/api/signin/setup", headers=self.mum, json={"username": u, "password": "short"}).status_code, 400)
+        self.assertEqual(self.c.post("/api/signin/setup", headers=self.mum, json={"username": u, "password": "longenough1"}).status_code, 200)
+        self.assertEqual(self.c.post("/api/signin/setup", headers=self.kid, json={"username": u, "password": "longenough1"}).status_code, 409)
+        self.assertEqual(self.c.post("/api/signin/login", json={"username": u, "password": "wrongpass1"}).status_code, 401)
+        r = self.c.post("/api/signin/login", json={"username": u.upper(), "password": "longenough1", "device": "Tablet"}).get_json()
+        tab = {"Authorization": f"Bearer {r['token']}"}
+        self.assertEqual(self.c.get("/api/me", headers=tab).get_json()["me"]["id"], self.mum_id)
+        st = self.c.get("/api/signin", headers=self.mum).get_json()
+        self.assertEqual(st["username"], u); self.assertEqual(len(st["devices"]), 1)
+        self.assertEqual(self.c.get("/api/devices", headers=self.mum).get_json()["devices"], [])            # not a "computer"
+        db.run(db.update(db.devices).where(db.devices.c.kind == "signin").values(created=time.time() - 31 * 86400))
+        self.assertEqual(self.c.get("/api/me", headers=tab).status_code, 401)                               # 30 days later it asks again
+
+    def test_parent_gets_link_code_for_child_and_named_download(self):
+        code = self.c.post("/api/devices/code", headers=self.mum, json={"member": self.kid_id}).get_json()["code"]
+        row = db.one(db.select(db.pair_codes).where(db.pair_codes.c.code == code))
+        self.assertEqual(row["member_id"], self.kid_id)
+        self.assertEqual(self.c.post("/api/devices/code", headers=self.kid, json={"member": self.mum_id}).status_code, 403)
+        r = self.c.get("/download/windows?c=" + code)
+        self.assertIn(f"Opal-{code}.exe", r.headers.get("Content-Disposition", ""))
 
 if __name__ == "__main__":
     unittest.main()

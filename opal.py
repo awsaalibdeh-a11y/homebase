@@ -12,10 +12,13 @@ every reminder and every action the assistant takes leaves a line in the family 
 import datetime
 import json
 import os
+import re
+import secrets
 import time
 
 import requests
 from flask import g, jsonify, request
+from werkzeug.security import check_password_hash, generate_password_hash
 from sqlalchemy import Column, Float, Integer, String, Table, Text
 
 TRIGGERS = ("arrive", "leave", "time", "limit")          # arrive/leave a place, a time of day, a child reaching their daily limit
@@ -37,7 +40,10 @@ def register(core):
     reports = Table("opal_reports", db.meta,
         Column("id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("week", String(10)),
         Column("data", Text), Column("created", Float), extend_existing=True)
-    db.meta.create_all(db.engine, tables=[routines, reminders, reports])
+    logins = Table("opal_logins", db.meta,                         # a username + password that signs the same person in on a tablet or laptop
+        Column("id", Integer, primary_key=True), Column("member_id", Integer, unique=True), Column("username", String(40), unique=True),
+        Column("pw_hash", String(255)), Column("created", Float), extend_existing=True)
+    db.meta.create_all(db.engine, tables=[routines, reminders, reports, logins])
 
     def members(fid):
         return core.family_members(fid)
@@ -435,6 +441,70 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
             return err("I couldn't think just now. Try again.", 502)
         done = do_actions(g.m, out.get("actions"))
         return jsonify(answer=str(out.get("answer") or "")[:900], done=done)
+
+    # ------------------------------------------------------------ password sign-in on other devices (30 days each)
+    SIGNIN_DAYS = 30
+
+    @app.get("/api/signin")
+    @need
+    def signin_status():
+        row = db.one(select(logins).where(logins.c.member_id == g.m["id"]))
+        devs = db.many(select(db.devices).where(db.devices.c.member_id == g.m["id"], db.devices.c.kind == "signin").order_by(db.devices.c.id))
+        return jsonify(username=row["username"] if row else None, days=SIGNIN_DAYS,
+                       devices=[{"id": d["id"], "name": d["name"], "created": d["created"], "last_seen": d["last_seen"],
+                                 "expires": (d["created"] or 0) + SIGNIN_DAYS * 86400} for d in devs])
+
+    @app.post("/api/signin/setup")
+    @need
+    def signin_setup():
+        b = request.get_json(silent=True) or {}
+        user = re.sub(r"[^a-z0-9._-]", "", str(b.get("username") or "").strip().lower())[:40]
+        pw = str(b.get("password") or "")
+        if len(user) < 3:
+            return err("Pick a username with at least 3 letters or numbers.")
+        if len(pw) < 8:
+            return err("Use a password with at least 8 characters.")
+        taken = db.one(select(logins).where(logins.c.username == user))
+        if taken and taken["member_id"] != g.m["id"]:
+            return err("That username is taken. Try another.", 409)
+        h = generate_password_hash(pw)
+        if db.one(select(logins).where(logins.c.member_id == g.m["id"])):
+            db.run(update(logins).where(logins.c.member_id == g.m["id"]).values(username=user, pw_hash=h))
+            db.run(delete(db.devices).where(db.devices.c.member_id == g.m["id"], db.devices.c.kind == "signin"))   # a new password signs the old devices out
+        else:
+            db.run(insert(logins).values(member_id=g.m["id"], username=user, pw_hash=h, created=time.time()))
+        return jsonify(ok=True, username=user)
+
+    @app.delete("/api/signin")
+    @need
+    def signin_remove():
+        db.run(delete(logins).where(logins.c.member_id == g.m["id"]))
+        db.run(delete(db.devices).where(db.devices.c.member_id == g.m["id"], db.devices.c.kind == "signin"))
+        return jsonify(ok=True)
+
+    @app.delete("/api/signin/<int:did>")
+    @need
+    def signin_forget(did):
+        db.run(delete(db.devices).where(db.devices.c.id == did, db.devices.c.member_id == g.m["id"], db.devices.c.kind == "signin"))
+        return jsonify(ok=True)
+
+    @app.post("/api/signin/login")
+    def signin_login():
+        b = request.get_json(silent=True) or {}
+        user = str(b.get("username") or "").strip().lower()[:40]
+        ip = (request.headers.get("X-Forwarded-For", request.remote_addr or "") or "").split(",")[0].strip()
+        if core.limited(f"signin-ip:{ip}", 20) or core.limited(f"signin-user:{user}", 10):
+            return err("Too many tries. Wait a while and try again.", 429)
+        row = db.one(select(logins).where(logins.c.username == user)) if user else None
+        if not row or not check_password_hash(row["pw_hash"], str(b.get("password") or "")):
+            return err("That username and password don't match.", 401)
+        m = db.one(select(db.members).where(db.members.c.id == row["member_id"]))
+        if not m:
+            return err("That account is gone.", 404)
+        token = secrets.token_urlsafe(32)
+        db.run(insert(db.devices).values(member_id=m["id"], token_hash=db.hash_token(token), name=clean(b.get("device"), 60) or "Signed-in device",
+                                         kind="signin", created=time.time(), last_seen=time.time()))
+        return jsonify(token=token, name=m["name"], days=SIGNIN_DAYS)
 
     core.opal_on_place = on_place
     core.opal_tick = tick

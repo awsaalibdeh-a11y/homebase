@@ -78,6 +78,9 @@ def current():
     if m:
         return m
     d = db.one(select(db.devices).where(db.devices.c.token_hash == h))
+    if d and d["kind"] == "signin" and time.time() - (d["created"] or 0) > 30 * 86400:     # a password sign-in lasts 30 days, then asks again
+        db.run(delete(db.devices).where(db.devices.c.id == d["id"]))
+        return None
     if d:
         db.run(update(db.devices).where(db.devices.c.id == d["id"]).values(last_seen=time.time()))
         return db.one(select(db.members).where(db.members.c.id == d["member_id"]))
@@ -226,7 +229,7 @@ def member_view(m, viewer=None):
             out["screen"] = {"hidden": False, "today": sum(r["sec"] for r in rows), "top": (rows[0]["label"] or rows[0]["pkg"]) if rows else ""}
     if m["role"] == "child" and viewer and (viewer["id"] == m["id"] or viewer["role"] == "parent"):          # a linked computer that goes quiet is visible to the family
         out["devices"] = [{"id": d["id"], "name": d["name"], "kind": d["kind"], "last_seen": d["last_seen"], "status": d["status"] or "", "version": d["version"] or ""}
-                          for d in db.many(select(db.devices).where(db.devices.c.member_id == m["id"]).order_by(db.devices.c.id))]
+                          for d in db.many(select(db.devices).where(db.devices.c.member_id == m["id"]).order_by(db.devices.c.id)) if d["kind"] != "signin"]
     return out
 
 
@@ -654,8 +657,15 @@ def device_code():
     if limited(f"devcode:{g.m['id']}", 20):
         return err("Too many codes. Wait a little.", 429)
     db.run(delete(db.pair_codes).where(db.pair_codes.c.expires < time.time()))
+    who = g.m                                                          # a parent can make the code for a child's computer
+    want = (request.get_json(silent=True) or {}).get("member")
+    if want and str(want).isdigit() and int(want) != g.m["id"]:
+        t = same_family(int(want))
+        if not t or g.m["role"] != "parent" or t["role"] != "child":
+            return err("You can only link your own computer, or a child's if you are a parent.", 403)
+        who = t
     code = "".join(secrets.choice("0123456789") for _ in range(6))
-    db.run(insert(db.pair_codes).values(code=code, member_id=g.m["id"], expires=time.time() + 900))
+    db.run(insert(db.pair_codes).values(code=code, member_id=who["id"], expires=time.time() + 900))
     return jsonify(code=code, expires_in=900)
 
 
@@ -722,7 +732,7 @@ def device_status():
 @app.get("/api/devices")
 @need
 def list_devices():
-    rows = db.many(select(db.devices).where(db.devices.c.member_id == g.m["id"]).order_by(db.devices.c.id))
+    rows = [d for d in db.many(select(db.devices).where(db.devices.c.member_id == g.m["id"]).order_by(db.devices.c.id)) if d["kind"] != "signin"]
     return jsonify(devices=[{"id": d["id"], "name": d["name"], "kind": d["kind"], "created": d["created"], "last_seen": d["last_seen"]} for d in rows])
 
 
@@ -1432,7 +1442,9 @@ def windows_version():
 @app.get("/download/windows")
 def download_windows():
     """The Windows tracker: one program for everyone. It links itself with the 6-digit code from Homebase."""
-    return send_from_directory(os.path.join(BASE, "windows"), "HomebaseTracker.exe", as_attachment=True, download_name="Opal.exe", mimetype="application/octet-stream", max_age=0)
+    code = request.args.get("c", "")                                   # Opal-<code>.exe links itself when it runs: nobody types the code
+    name = f"Opal-{code}.exe" if code.isdigit() and len(code) == 6 else "Opal.exe"
+    return send_from_directory(os.path.join(BASE, "windows"), "HomebaseTracker.exe", as_attachment=True, download_name=name, mimetype="application/octet-stream", max_age=0)
 
 
 @app.delete("/api/screentime")

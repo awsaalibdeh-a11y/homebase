@@ -189,8 +189,9 @@ static class Native
 
 class App : ApplicationContext
 {
-    public const int Build = 28;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
-    const string DefaultServer = "https://homebase-family.onrender.com";
+    public const int Build = 29;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
+    const string DefaultServer = "https://opal-production-a971c0d2.up.railway.app";      // Opal moved to Railway (the old Render address still works: same family database)
+    const string OldServer = "https://homebase-family.onrender.com";
     const int ActiveSeconds = 150;
     static readonly string Dir = Environment.GetEnvironmentVariable("HB_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Homebase");
     static readonly string Installed = Path.Combine(Dir, "HomebaseTracker.exe");
@@ -252,8 +253,8 @@ class App : ApplicationContext
         if (args.Length > 0 && args[0] == "--popuptest")                                // shows the pop-ups for a few seconds so they can be seen
         {
             Toast.Show("🚫 Roblox is grounded", "Closed because it is grounded until 8:51 PM.", 9, null, null);
-            Toast.Show("📞 Mum is calling", "Mellow call", 9, "Answer in Mellow", delegate { });
-            Toast.Show("Mellow is on", "Counting only playing and watching.", 9, null, null);
+            Toast.Show("📞 Mum is calling", "Opal", 9, "Answer in Opal", delegate { });
+            Toast.Show("Opal is on", "Counting only playing and watching.", 9, null, null);
             System.Windows.Forms.Timer snap = new System.Windows.Forms.Timer { Interval = 1500 }; snap.Tick += delegate { snap.Stop(); Toast.Snapshots(Environment.GetEnvironmentVariable("HB_SNAP") ?? Path.GetTempPath()); }; snap.Start();
             System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 11000 }; t.Tick += delegate { Application.Exit(); }; t.Start();
             Application.Run(); return;
@@ -270,7 +271,7 @@ class App : ApplicationContext
                     foreach (Process other in Process.GetProcessesByName("HomebaseTracker"))
                         if (other.Id != Process.GetCurrentProcess().Id) { try { other.Kill(); other.WaitForExit(4000); } catch { } }
                 try { created = mx.WaitOne(8000); } catch (AbandonedMutexException) { created = true; }
-                if (!created) { if (args.Length == 0) MessageBox.Show("Mellow screen time is already running. Look for its icon near the clock.", "Opal"); return; }
+                if (!created) { if (args.Length == 0) MessageBox.Show("Opal is already running. Look for its icon near the clock.", "Opal"); return; }
             }
             try { Application.Run(new App(args)); }
             catch (Exception e) { Log("fatal: " + e); MessageBox.Show("Something went wrong:\n\n" + e.Message + "\n\nDetails are in " + LogFile, "Opal"); }
@@ -292,6 +293,7 @@ class App : ApplicationContext
         Log("start build " + Build + (args.Length > 0 ? " " + string.Join(" ", args.Where(a => a != "--code")) : ""));
         if (profiles.Count == 0)
         {
+            if (code == null) code = CodeFromFileName();
             if (code == null) code = AskForCode();
             if (code == null) Environment.Exit(0);
             string err = Claim(code);
@@ -303,12 +305,12 @@ class App : ApplicationContext
             string err = Claim(code);                                          // running it again with a code adds another person
             if (err != null) MessageBox.Show(err, "Opal"); else { Install(); }
         }
-        if (profiles.Count > 0 && !Test && LastShownBuild() < 28) Install();            // b28 re-registers the watchdog task (the old one stored a quoted path that never ran)
+        if (profiles.Count > 0 && !Test && LastShownBuild() < 29) Install();            // b28 re-registers the watchdog task (the old one stored a quoted path that never ran)
         sync = new Control(); sync.CreateControl(); IntPtr force = sync.Handle;
         if (profiles.Count > 1) PickPerson(false);                              // two kids, one laptop: ask who is sitting down
         LoadToday(); LoadCustom();
         MakeTray();
-        if (LastShownBuild() != Build) { SetShownBuild(Build); Say("Mellow is on", (cur == null ? "" : cur.Name + ": ") + "counting only playing and watching. Right-click the icon near the clock to see what it counts.", 10, null, null); }
+        if (LastShownBuild() != Build) { SetShownBuild(Build); Say("Opal is on", (cur == null ? "" : cur.Name + ": ") + "counting only playing and watching. Right-click the icon near the clock to see what it counts.", 10, null, null); }
         new Thread(Loop) { IsBackground = true }.Start();
     }
 
@@ -336,10 +338,39 @@ class App : ApplicationContext
     }
 
     // ---------- the window that asks for the code
+    // The app's "Opal for Windows" button downloads Opal-<6 digits>.exe: the digits are a fresh link code, so nobody types anything.
+    static string CodeFromFileName()
+    {
+        try { Match m = Regex.Match(Path.GetFileNameWithoutExtension(Application.ExecutablePath), @"(\d{6})"); return m.Success ? m.Groups[1].Value : null; } catch { return null; }
+    }
+
+    // Opal itself on this computer: an "Opal" icon on the desktop and in Start that opens the app in its own window (Edge or Chrome app mode).
+    void OpenApp() { try { string b = Browser(); if (b != null) Process.Start(b, "--app=" + server + "/app"); else Process.Start(server + "/app"); } catch { } }
+    static string Browser()
+    {
+        foreach (string b in new[] { @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe", Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe") })
+            if (File.Exists(b)) return b;
+        return null;
+    }
+    void AppShortcuts()
+    {
+        try
+        {
+            string b = Browser(); if (b == null) return;
+            Type t = Type.GetTypeFromProgID("WScript.Shell"); dynamic sh = Activator.CreateInstance(t);
+            foreach (string dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.Programs) })
+            {
+                dynamic l = sh.CreateShortcut(Path.Combine(dir, "Opal.lnk"));
+                l.TargetPath = b; l.Arguments = "--app=" + server + "/app"; l.IconLocation = Installed + ",0"; l.Description = "Opal: your family, calm and close"; l.Save();
+            }
+        }
+        catch (Exception e) { Log("shortcuts: " + e.Message); }
+    }
+
     string AskForCode()
     {
         Form f = new Form { Text = "Opal", Width = 420, Height = 290, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterScreen, MaximizeBox = false, MinimizeBox = false, BackColor = Color.FromArgb(18, 18, 20), ForeColor = Color.FromArgb(236, 236, 240), Font = new Font("Segoe UI", 10f) };
-        Label title = new Label { Text = "Link this computer to Mellow", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Left = 24, Top = 18, Width = 360, Height = 30 };
+        Label title = new Label { Text = "Link this computer to Opal", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Left = 24, Top = 18, Width = 360, Height = 30 };
         Label help = new Label { Text = "In Opal open Kids, tap Computers, then \"Get a link code\". Type the 6 digits you see there.", Left = 24, Top = 56, Width = 360, Height = 50, ForeColor = Color.FromArgb(160, 160, 170) };
         TextBox box = new TextBox { Left = 24, Top = 112, Width = 360, MaxLength = 6, Font = new Font("Consolas", 22f, FontStyle.Bold), TextAlign = HorizontalAlignment.Center, BackColor = Color.FromArgb(10, 10, 11), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
         Label note = new Label { Text = "It counts only time spent playing or watching, and your family can see exactly the same numbers.", Left = 24, Top = 160, Width = 360, Height = 40, ForeColor = Color.FromArgb(130, 130, 140), Font = new Font("Segoe UI", 8.5f) };
@@ -385,14 +416,14 @@ class App : ApplicationContext
         {
             int st; string txt = Http("POST", "/api/devices/claim", new Dictionary<string, object> { { "code", code }, { "name", Environment.MachineName }, { "kind", "windows" } }, out st);
             Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(txt);
-            if (st != 200) return d.ContainsKey("error") ? d["error"].ToString() : "That did not work. Make a new code in Mellow.";
+            if (st != 200) return d.ContainsKey("error") ? d["error"].ToString() : "That did not work. Make a new code in Opal.";
             var mem = d.ContainsKey("member") ? d["member"] as Dictionary<string, object> : null;
             string name = mem != null && mem.ContainsKey("name") ? mem["name"].ToString() : "Me";
             Profile existing = profiles.FirstOrDefault(p => p.Name == name);
             if (existing != null) existing.Token = d["token"].ToString(); else { existing = new Profile { Name = name, Token = d["token"].ToString() }; profiles.Add(existing); }
             cur = existing; SaveConfig(); return null;
         }
-        catch (Exception e) { Log("claim: " + e.Message); return "Could not reach Mellow. Check the internet and try again. (The first try can take a minute while it wakes up.)"; }
+        catch (Exception e) { Log("claim: " + e.Message); return "Could not reach Opal. Check the internet and try again. (The first try can take a minute while it wakes up.)"; }
     }
 
     // ---------- saving things
@@ -403,7 +434,7 @@ class App : ApplicationContext
         foreach (string line in File.ReadAllLines(ConfigFile))
         {
             int i = line.IndexOf('='); if (i < 0) continue; string k = line.Substring(0, i), v = line.Substring(i + 1);
-            if (k == "server" && v != "") server = v;
+            if (k == "server" && v != "") server = v.TrimEnd('/') == OldServer ? DefaultServer : v;
             if (k == "active") active = v;
             if (k == "profile")
             {
@@ -472,24 +503,25 @@ class App : ApplicationContext
             {
                 using (RegistryKey k = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run", true)) k.SetValue("HomebaseTracker", "\"" + Installed + "\" --ensure");
                 Watchdog(true);
+                AppShortcuts();
             }
         }
         catch (Exception e) { Log("install: " + e.Message); }
     }
     static void Remove(bool ask)
     {
-        if (ask && MessageBox.Show("Take Mellow screen time off this computer?", "Opal", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        if (ask && MessageBox.Show("Take Opal off this computer?", "Opal", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run", true)) if (k != null) k.DeleteValue("HomebaseTracker", false); } catch { }
         Watchdog(false);
         try { File.Delete(ConfigFile); foreach (string f in Directory.GetFiles(Dir, "today_*.txt")) File.Delete(f); } catch { }
-        if (ask) MessageBox.Show("Done. Mellow screen time is removed from this computer.", "Opal");
+        if (ask) MessageBox.Show("Done. Opal is removed from this computer.", "Opal");
     }
 
     // ---------- the icon near the clock (always visible: nothing is hidden)
     void MakeTray()
     {
         ContextMenuStrip m = new ContextMenuStrip();
-        ToolStripMenuItem who = new ToolStripMenuItem("Mellow screen time is on"); who.Enabled = false; m.Items.Add(who);
+        ToolStripMenuItem who = new ToolStripMenuItem("Opal is on"); who.Enabled = false; m.Items.Add(who);
         ToolStripMenuItem pts = new ToolStripMenuItem(""); pts.Enabled = false; pts.Visible = false; m.Items.Add(pts);
         ToolStripMenuItem nextp = new ToolStripMenuItem(""); nextp.Enabled = false; nextp.Visible = false; m.Items.Add(nextp);
         ToolStripMenuItem today = new ToolStripMenuItem("Today: counting...");
@@ -508,10 +540,10 @@ class App : ApplicationContext
         doing.Click += delegate { Say("Right now", nowDoing, 8, null, null); };
         m.Items.Add(doing);
         m.Items.Add("Who is using this computer...", null, delegate { sync.BeginInvoke(new Action(delegate { PickPerson(true); })); });
-        m.Items.Add("Open Mellow", null, delegate { try { Process.Start(server + "/app"); } catch { } });
+        m.Items.Add("Open Opal", null, delegate { OpenApp(); });
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("Remove from this computer", null, delegate { Remove(true); Quit(); });
-        m.Opening += delegate { quiet.Text = DateTime.Now < quietUntil ? "Turn pop-ups back on" : "Pause everyday pop-ups for 1 hour"; grounded.Text = groundedNow.Count == 0 ? "Grounded apps: none" : "Grounded: " + string.Join(", ", groundedNow.ToArray()); who.Text = cur == null ? "Mellow screen time is on" : "Counting for " + cur.Name; pts.Text = pointsText; pts.Visible = pointsText != ""; nextp.Text = nextText; nextp.Visible = nextText != ""; today.Text = "Today: " + Duration(Total()) + " playing or watching"; };
+        m.Opening += delegate { quiet.Text = DateTime.Now < quietUntil ? "Turn pop-ups back on" : "Pause everyday pop-ups for 1 hour"; grounded.Text = groundedNow.Count == 0 ? "Grounded apps: none" : "Grounded: " + string.Join(", ", groundedNow.ToArray()); who.Text = cur == null ? "Opal is on" : "Counting for " + cur.Name; pts.Text = pointsText; pts.Visible = pointsText != ""; nextp.Text = nextText; nextp.Visible = nextText != ""; today.Text = "Today: " + Duration(Total()) + " playing or watching"; };
         tray = new NotifyIcon { Icon = MellowIcon(), Text = "Opal", Visible = true, ContextMenuStrip = m };
         tray.DoubleClick += delegate { Say("Opal" + (cur == null ? "" : " - " + cur.Name), nowDoing + "\nToday: " + Duration(Total()) + " playing or watching", 9, "Open Mellow", delegate { Open("/app"); }); };
         tray.BalloonTipClicked += delegate { Open(pendingOpen ?? "/app"); pendingOpen = null; };

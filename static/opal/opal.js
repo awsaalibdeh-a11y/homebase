@@ -101,15 +101,28 @@ function welcome(mode = "start") {
   $("#root").innerHTML = `<div class="welcome"><div class="card">
     <div class="brand">${I.orb}</div><h1><span class="opal-text">Opal</span></h1>
     <p class="muted" style="margin:8px 0 22px">Your family, calm and close.</p>
-    <div class="seg" style="margin-bottom:6px"><button data-m="join" class="${mode === "join" ? "on" : ""}">Join my family</button><button data-m="start" class="${mode === "start" ? "on" : ""}">Start a family</button></div>
+    <div class="seg" style="margin-bottom:6px"><button data-m="join" class="${mode === "join" ? "on" : ""}">Join my family</button><button data-m="start" class="${mode === "start" ? "on" : ""}">Start a family</button><button data-m="signin" class="${mode === "signin" ? "on" : ""}">Sign in</button></div>
+    ${mode === "signin" ? `<form id="sf"><label class="lbl">Username</label><input class="field" name="username" autocomplete="username" autocapitalize="none" required>
+      <label class="lbl">Password</label><input class="field" name="password" type="password" autocomplete="current-password" required>
+      <button class="btn primary block" style="margin-top:24px">Sign in</button>
+      <p class="tiny faint" style="margin-top:14px;text-align:center">Set your username and password in Opal on your main device: Settings → Sign in on other devices. Stays signed in for 30 days.</p></form>` : `
     <form id="wf">
       ${mode === "start" ? `<label class="lbl">Family name</label><input class="field" name="family" placeholder="The Rivers" maxlength="40" required>` : `<label class="lbl">Invite code</label><input class="field" name="code" value="${esc(invite)}" placeholder="From a parent's Opal" required style="text-transform:uppercase;letter-spacing:.15em">`}
       <label class="lbl">Your name</label><input class="field" name="name" maxlength="30" required>
       <label class="lbl">Your emoji</label><div class="row wrap" id="emos">${["👩", "👨", "🧒", "👧", "👦", "👵", "👴", "🧑", "🐱", "🦊"].map((e, i) => `<button type="button" class="chip ${i === 0 ? "on" : ""}" data-e="${e}">${e}</button>`).join("")}</div>
       <button class="btn primary block" style="margin-top:24px">${mode === "start" ? "Create our family" : "Join"}</button>
       <p class="tiny faint" style="margin-top:14px;text-align:center">Already in the family? You stay signed in: just open Opal on that device.</p>
-    </form></div></div>`;
+    </form>`}</div></div>`;
   $$("[data-m]").forEach(b => b.onclick = () => welcome(b.dataset.m));
+  if (mode === "signin") {
+    $("#sf").onsubmit = async e => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const dev = /iPad|Tablet|Android(?!.*Mobile)/i.test(navigator.userAgent) ? "Tablet" : /Mobile|Android|iPhone/i.test(navigator.userAgent) ? "Phone" : "Laptop";
+      const d = await go(() => api("/api/signin/login", "POST", { username: f.get("username"), password: f.get("password"), device: dev }));
+      if (d && d.token) { S.token = d.token; store("hb_token", d.token); history.replaceState(null, "", location.pathname); start(); }
+    };
+    return;
+  }
   let emoji = "👩";
   $$("#emos button").forEach(b => b.onclick = () => { emoji = b.dataset.e; $$("#emos button").forEach(x => x.classList.toggle("on", x === b)); });
   $("#wf").onsubmit = async e => {
@@ -447,7 +460,8 @@ async function devicesSheet(k) {
   const d = await api(`/api/devices?member=${k.id}`).catch(() => ({ devices: [] }));
   sheet(`<h2>${esc(first(k.name))}'s computers</h2><p class="muted small">The Opal tracker counts screen time and applies locks on Windows.</p>
     <div class="list" style="margin-top:14px">${(d.devices || []).map(x => `<div class="item"><div class="t-ic">💻</div><div class="grow"><div class="t1">${esc(x.name || "Computer")}</div><div class="t2">${x.last_seen ? "seen " + ago(x.last_seen) : "never seen"}${x.status ? " · " + esc(x.status) : ""}</div></div></div>`).join("") || `<div class="empty small">No computer linked yet.</div>`}</div>
-    <div class="acts"><a class="btn" href="/download/windows">Download for Windows</a><button class="btn primary" id="dcode">Get a link code</button></div><p class="small muted" id="codeout" style="text-align:center;margin-top:12px"></p>`, sc => {
+    <div class="acts"><button class="btn primary" id="dwin">Download for ${esc(first(k.name))}'s PC</button><button class="btn" id="dcode">Get a link code</button></div><p class="small muted" id="codeout" style="text-align:center;margin-top:12px"></p>`, sc => {
+    $("#dwin", sc).onclick = async () => { const r = await go(() => api("/api/devices/code", "POST", { member: k.id })); if (r) { location.href = "/download/windows?c=" + r.code; $("#codeout", sc).innerHTML = "Run the downloaded Opal file on " + esc(first(k.name)) + "'s computer within 15 minutes: it links itself."; } };
     $("#dcode", sc).onclick = async () => { const r = await go(() => api("/api/devices/code", "POST", { member: k.id })); if (r) $("#codeout", sc).innerHTML = `Type <b class="opal-text" style="font-size:22px;letter-spacing:.2em">${esc(r.code)}</b> into the tracker on ${esc(first(k.name))}'s computer`; };
   });
 }
@@ -616,8 +630,9 @@ async function viewSettings() {
       <div class="row wrap" style="margin-top:14px"><button class="chip" data-pause="60">Pause 1 hour</button><button class="chip" data-pause="180">Pause 3 hours</button><button class="chip" id="locnow">📍 Update from this device</button></div></div>
     ${meIs("parent") ? `<div class="sec-h"><h2>Family</h2></div><div class="card"><div class="row between"><div><h3>Invite someone</h3><div class="muted small">They type the code in Opal on their phone or laptop.</div></div><div class="row"><button class="btn sm" data-inv="child">Child</button><button class="btn sm" data-inv="parent">Parent</button></div></div><div id="invout" style="margin-top:12px"></div></div>` : ""}
     <div class="sec-h"><h2>Notifications</h2></div><div class="card row between"><div><h3>Alerts on this device</h3><div class="muted small">SOS, arrivals, messages, routines and reminders, even when Opal is closed.</div></div><button class="btn sm" id="pushb">Turn on</button></div>
+    <div class="sec-h"><h2>Sign in on other devices</h2></div><div class="card" id="signin"><div class="muted small">Loading…</div></div>
     <div class="sec-h"><h2>Account</h2></div><div class="card row between"><div><h3>Legion account</h3><div class="muted small">One sign-in for every app made by Legion.</div></div><button class="btn sm" id="legion">Open</button></div>
-    <div class="sec-h"><h2>Apps</h2></div><div class="card"><div class="list"><a class="item" href="/download" style="text-decoration:none;color:inherit"><div class="t-ic">🤖</div><div class="grow"><div class="t1">Opal for Android</div><div class="t2">Location, SOS and screen time on the phone</div></div></a><a class="item" href="/download/windows" style="text-decoration:none;color:inherit"><div class="t-ic">💻</div><div class="grow"><div class="t1">Opal tracker for Windows</div><div class="t2">Screen time, locks and paused games on computers</div></div></a></div></div>
+    <div class="sec-h"><h2>Apps</h2></div><div class="card"><div class="list"><a class="item" href="/download" style="text-decoration:none;color:inherit"><div class="t-ic">🤖</div><div class="grow"><div class="t1">Opal for Android</div><div class="t2">Location, SOS and screen time on the phone</div></div></a><a class="item" href="#" id="dlwin" style="text-decoration:none;color:inherit"><div class="t-ic">💻</div><div class="grow"><div class="t1">Opal tracker for Windows</div><div class="t2">Screen time, locks and paused games on computers</div></div></a></div></div>
     <div class="acts" style="margin-top:26px"><button class="btn danger" id="out">Sign out</button></div><p class="tiny faint" style="text-align:center;margin-top:18px">Opal · made by Awsaa</p></div>`;
   wireHeader();
   $$("#th button").forEach(b => b.onclick = () => { document.documentElement.dataset.theme = b.dataset.t; store("opal_theme", b.dataset.t); viewSettings(); });
@@ -629,7 +644,24 @@ async function viewSettings() {
   $("#ename").onclick = () => sheet(`<h2>Your name and emoji</h2><label class="lbl">Name</label><input class="field" id="nn" value="${esc(me.name)}" maxlength="30"><label class="lbl">Emoji</label><input class="field" id="ne" value="${esc(me.emoji)}" maxlength="4" style="width:90px;text-align:center"><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="nok">Save</button></div>`, (sc, close) => { $("#nok", sc).onclick = async () => { if (await go(() => api("/api/me", "PATCH", { name: $("#nn", sc).value, emoji: $("#ne", sc).value }), "Saved")) { close(); await refresh(); viewSettings(); } }; });
   $("#pushb").onclick = () => go(enablePush, "Alerts are on");
   $("#legion").onclick = () => window.HUB && window.HUB.open ? window.HUB.open() : toast("Not available right now");
+  paintSignin();
+  $("#dlwin").onclick = async e => { e.preventDefault(); const r = await go(() => api("/api/devices/code", "POST", {})); location.href = "/download/windows" + (r ? "?c=" + r.code : ""); };
   $("#out").onclick = async () => { if (await ask("Sign out?", "You can join again with an invite code.", "Sign out")) signOut(); };
+}
+async function paintSignin() {
+  const box = $("#signin"); if (!box) return;
+  let st; try { st = await api("/api/signin"); } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message)}</div>`; return; }
+  const day = t => new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  box.innerHTML = `<h3>${st.username ? `Username: <span class="opal-text">${esc(st.username)}</span>` : "Use this account on your tablet or laptop"}</h3>
+    <div class="muted small" style="margin:6px 0 14px">${st.username ? "On another device open Opal, tap <b>Sign in</b> and use this username and password." : "Make a username and password, then pick <b>Sign in</b> on Opal's start screen on the other device."} Each device stays signed in for ${st.days} days, then asks for the password again.</div>
+    <form id="sif" class="row wrap" style="gap:10px"><input class="field" name="username" placeholder="Username" value="${esc(st.username || "")}" autocapitalize="none" autocomplete="username" style="flex:1;min-width:150px;margin:0">
+      <input class="field" name="password" type="password" placeholder="${st.username ? "New password" : "Password (8+ characters)"}" autocomplete="new-password" style="flex:1;min-width:150px;margin:0">
+      <button class="btn primary sm">${st.username ? "Change" : "Save"}</button></form>
+    ${st.devices.length ? `<div class="list" style="margin-top:14px">${st.devices.map(d => `<div class="item"><div class="t-ic">📱</div><div class="grow"><div class="t1">${esc(d.name)}</div><div class="t2">Signed in ${day(d.created)} · until ${day(d.expires)}</div></div><button class="btn sm" data-forget="${d.id}">Sign out</button></div>`).join("")}</div>` : ""}
+    ${st.username ? `<div class="acts" style="margin-top:12px"><button class="btn sm danger" id="sioff">Turn off password sign-in</button></div>` : ""}`;
+  $("#sif").onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); const r = await go(() => api("/api/signin/setup", "POST", { username: f.get("username"), password: f.get("password") }), "Saved: sign in with it on your other devices"); if (r) paintSignin(); };
+  $$("[data-forget]", box).forEach(b => b.onclick = async () => { await go(() => api("/api/signin/" + b.dataset.forget, "DELETE"), "Signed out"); paintSignin(); });
+  const off = $("#sioff"); if (off) off.onclick = async () => { if (await ask("Turn off password sign-in?", "Your other devices that used it will be signed out.", "Turn off")) { await go(() => api("/api/signin", "DELETE"), "Turned off"); paintSignin(); } };
 }
 async function enablePush() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("This browser can't show alerts.");
