@@ -31,9 +31,16 @@ Compress(app)
 import hubguard  # noqa: E402  (the owner's universal switches, kept in Cramly)
 hubguard.install(app, "homebase")
 app.config["MAX_CONTENT_LENGTH"] = 1536 * 1024                      # room for one chat photo (a JPEG up to 900 KB is about 1.2 MB as text); everything else is tiny
-VERSION_CODE = int(os.environ.get("APP_VERSION_CODE", "19"))      # what Android compares (a plain counter)
-VERSION_NAME = os.environ.get("APP_VERSION_NAME", "7.0")           # what people see: a whole number is a big update, a decimal is a small one
+VERSION_CODE = int(os.environ.get("APP_VERSION_CODE", "20"))      # what Android compares (a plain counter)
+VERSION_NAME = os.environ.get("APP_VERSION_NAME", "8.0")           # what people see: a whole number is a big update, a decimal is a small one
 CHANGELOG = [                                                         # newest first; shown on the install and update page
+    {"v": "8.0", "date": "5 Dec 2026", "big": True, "title": "Opal 8: the big one", "items": [
+        "The Android app now shows the new Opal, and gets every new feature the moment it ships. Location, SOS alerts and screen time still run on the phone.",
+        "A new design: smaller and calmer on computers, a proper app feel on phones.",
+        "Safe walk and 'tell me when they arrive', Medical ID with every SOS, and family challenges with points.",
+        "A month calendar, screen time insights, today's trail on the map, an album slideshow and 'On this day'.",
+        "Search everything (Ctrl+K), your own accent colour, and a home screen made for kids.",
+    ]},
     {"v": "7.0", "date": "5 Dec 2026", "big": True, "title": "Meet Opal", "items": [
         "The family app is rebuilt from scratch and called Opal, with a calm new look in dark and light.",
         "Smart routines: when someone arrives somewhere or at a set time, Opal can pause games, lock devices or tell someone.",

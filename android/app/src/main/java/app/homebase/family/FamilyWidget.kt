@@ -23,11 +23,11 @@ class FamilyWidget : AppWidgetProvider() {
         private fun paint(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
             val fam = runCatching { Net.decodeFromString(FamilyResp.serializer(), ctx.hb.store.familyCache) }.getOrNull()
             val text = fam?.members?.joinToString("\n") { m -> "${m.emoji} ${m.name}" + (if (m.sos) " 🚨 SOS" else "") + "\n   " + memberLine(m).substringBefore(" · off:") }
-                ?: "Open Mellow to sign in."
+                ?: "Open Opal to sign in."
             val open = PendingIntent.getActivity(ctx, 78, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             ids.forEach { id ->
                 val v = RemoteViews(ctx.packageName, R.layout.widget_family).apply {
-                    setTextViewText(R.id.family_title, fam?.family?.name ?: "Mellow")
+                    setTextViewText(R.id.family_title, fam?.family?.name ?: "Opal")
                     setTextViewText(R.id.family_text, text)
                     setOnClickPendingIntent(R.id.family_widget, open)
                 }

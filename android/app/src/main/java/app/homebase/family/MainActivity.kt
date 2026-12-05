@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = hb.store
-        val start = if (!store.signedIn) Screen.Welcome else if (!store.onboarded) Screen.Permissions else if (!store.tourDone) Screen.Tour else Screen.Main
+        val start = if (!store.signedIn) Screen.Main else if (!store.onboarded) Screen.Permissions else Screen.Main      // Opal 8: sign-in, joining and everything else live in the Opal screens
         val nav = Nav(start)
         if (store.signedIn) startHomebase(this)
         open.value = intent?.getStringExtra("open")
@@ -87,7 +87,7 @@ private fun Root(nav: Nav, open: androidx.compose.runtime.MutableState<String?>)
         else if (o == "rewards" && ctx.hb.store.signedIn) { nav.reset(Screen.Main); nav.go(Screen.Rewards) }
         open.value = null
     }
-    var splash by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(open.value == null) }   // straight in for an SOS or a notification
+    var splash by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }      // Opal draws its own start   // straight in for an SOS or a notification
     val sosAsk by state.sosAsk.collectAsState()
     val support by state.support.collectAsState()
     if (splash) { app.homebase.family.ui.SplashScreen { splash = false }; return }
@@ -95,13 +95,13 @@ private fun Root(nav: Nav, open: androidx.compose.runtime.MutableState<String?>)
     support?.let { app.homebase.family.ui.SupportDialog(it) { state.support.value = null } }
     Box(Modifier.fillMaxSize()) {
         when (val s = nav.current) {
-            Screen.Welcome -> WelcomeScreen(nav)
+            Screen.Welcome -> app.homebase.family.ui.OpalWebScreen(nav)
             Screen.About -> AboutScreen(nav)
             Screen.Create -> CreateScreen(nav)
             Screen.JoinCode -> JoinScreen(nav)
             is Screen.Consent -> ConsentScreen(nav, s)
             Screen.Permissions -> PermissionsScreen(nav)
-            Screen.Main -> MainScreen(nav)
+            Screen.Main -> app.homebase.family.ui.OpalWebScreen(nav)
             Screen.Tour -> app.homebase.family.ui.TourScreen(nav)
             is Screen.Thread -> ThreadScreen(nav, s.id)
             is Screen.Perms -> app.homebase.family.ui.PermsScreen(nav)

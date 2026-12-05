@@ -46,7 +46,14 @@ def register(core):
     answers = Table("opal_answers", db.meta,                       # the daily family question: one answer each per day
         Column("id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("day", String(10), index=True),
         Column("member_id", Integer), Column("text", String(200)), Column("at", Float), extend_existing=True)
-    db.meta.create_all(db.engine, tables=[routines, reminders, reports, logins, answers])
+    medical = Table("opal_medical", db.meta,                       # Medical ID: what a helper needs to know in an emergency
+        Column("member_id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("data", Text), Column("updated", Float), extend_existing=True)
+    challenges = Table("opal_challenges", db.meta,                 # family challenges: "read 20 minutes a day for a week"
+        Column("id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("title", String(80)), Column("emoji", String(16)),
+        Column("days", Integer), Column("points", Integer, default=0), Column("start", String(10)), Column("created_by", Integer), Column("created", Float), extend_existing=True)
+    checks = Table("opal_challenge_checks", db.meta,
+        Column("id", Integer, primary_key=True), Column("challenge_id", Integer, index=True), Column("member_id", Integer), Column("day", String(10)), Column("at", Float), extend_existing=True)
+    db.meta.create_all(db.engine, tables=[routines, reminders, reports, logins, answers, medical, challenges, checks])
 
     def members(fid):
         return core.family_members(fid)
@@ -571,9 +578,125 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
             core.push_family(g.m["family_id"], "question", {"name": g.m["name"]}, skip=g.m["id"])
         return jsonify(ok=True, streak=streak_for(g.m["family_id"]))
 
+    # ------------------------------------------------------------ 8.0: Medical ID
+    MED_FIELDS = {"blood": 8, "allergies": 200, "conditions": 200, "medicines": 200, "doctor": 80, "doctor_phone": 30, "contact": 80, "contact_phone": 30, "notes": 300}
+
+    def med_view(fid):
+        rows = {r["member_id"]: r for r in db.many(select(medical).where(medical.c.family_id == fid))}
+        out = []
+        for m in members(fid):
+            d = json.loads(rows[m["id"]]["data"]) if m["id"] in rows else {}
+            out.append({"member": m["id"], "data": d, "updated": rows[m["id"]]["updated"] if m["id"] in rows else 0})
+        return out
+
+    @app.get("/api/opal/medical")
+    @need
+    def get_medical():
+        return jsonify(people=med_view(g.m["family_id"]))
+
+    @app.post("/api/opal/medical")
+    @need
+    def set_medical():
+        b = request.get_json(silent=True) or {}
+        who = core.same_family(int(b.get("member") or g.m["id"])) if str(b.get("member") or g.m["id"]).isdigit() else None
+        if not who:
+            return err("Not found.", 404)
+        if who["id"] != g.m["id"] and not (g.m["role"] == "parent" and who["role"] == "child"):
+            return err("You can edit your own Medical ID, or a child's if you are a parent.", 403)
+        data = {k: clean(b.get(k), n) for k, n in MED_FIELDS.items() if clean(b.get(k), n)}
+        db.run(delete(medical).where(medical.c.member_id == who["id"]))
+        db.run(insert(medical).values(member_id=who["id"], family_id=g.m["family_id"], data=json.dumps(data), updated=time.time()))
+        return jsonify(ok=True, data=data)
+
+    # ------------------------------------------------------------ 8.0: family challenges
+    def day_list(start, n):
+        d = datetime.date.fromisoformat(start)
+        return [(d + datetime.timedelta(days=i)).isoformat() for i in range(n)]
+
+    def challenge_view(c):
+        rows = db.many(select(checks).where(checks.c.challenge_id == c["id"]))
+        by = {}
+        for r in rows:
+            by.setdefault(r["member_id"], []).append(r["day"])
+        days = day_list(c["start"], c["days"])
+        today = datetime.date.today().isoformat()
+        return {"id": c["id"], "title": c["title"], "emoji": c["emoji"], "days": c["days"], "start": c["start"], "end": days[-1], "points": c["points"],
+                "created_by": c["created_by"], "today": today, "active": c["start"] <= today <= days[-1], "done": today > days[-1],
+                "checks": {str(k): sorted(v) for k, v in by.items()}}
+
+    @app.get("/api/opal/challenges")
+    @need
+    def list_challenges():
+        rows = db.many(select(challenges).where(challenges.c.family_id == g.m["family_id"]).order_by(challenges.c.id.desc()).limit(20))
+        return jsonify(challenges=[challenge_view(c) for c in rows])
+
+    @app.post("/api/opal/challenges")
+    @need
+    def add_challenge():
+        b = request.get_json(silent=True) or {}
+        title = clean(b.get("title"), 80)
+        if not title:
+            return err("Give the challenge a name.")
+        days = max(1, min(60, int(b["days"]))) if str(b.get("days", "")).isdigit() else 7
+        pts = max(0, min(500, int(b["points"]))) if str(b.get("points", "")).isdigit() and g.m["role"] == "parent" else 0
+        start = b.get("start") if isinstance(b.get("start"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", b.get("start") or "") else datetime.date.today().isoformat()
+        cid = db.run(insert(challenges).values(family_id=g.m["family_id"], title=title, emoji=clean(b.get("emoji"), 16) or "🏁", days=days, points=pts,
+                                               start=start, created_by=g.m["id"], created=time.time()))
+        core.say(g.m["family_id"], g.m["id"], f"{g.m['name']} started a family challenge: {title} ({days} days)")
+        core.push_family(g.m["family_id"], "challenge", {"id": cid}, skip=g.m["id"])
+        return jsonify(id=cid)
+
+    @app.delete("/api/opal/challenges/<int:cid>")
+    @need
+    def delete_challenge(cid):
+        c = db.one(select(challenges).where(challenges.c.id == cid, challenges.c.family_id == g.m["family_id"]))
+        if not c:
+            return err("Not found.", 404)
+        if c["created_by"] != g.m["id"] and g.m["role"] != "parent":
+            return err("Only who started it, or a parent, can remove it.", 403)
+        db.run(delete(checks).where(checks.c.challenge_id == cid)); db.run(delete(challenges).where(challenges.c.id == cid))
+        return jsonify(ok=True)
+
+    @app.post("/api/opal/challenges/<int:cid>/check")
+    @need
+    def check_challenge(cid):
+        c = db.one(select(challenges).where(challenges.c.id == cid, challenges.c.family_id == g.m["family_id"]))
+        if not c:
+            return err("Not found.", 404)
+        v = challenge_view(c)
+        if not v["active"]:
+            return err("This challenge isn't running today.")
+        today = v["today"]
+        row = db.one(select(checks).where(checks.c.challenge_id == cid, checks.c.member_id == g.m["id"], checks.c.day == today))
+        if row:
+            db.run(delete(checks).where(checks.c.id == row["id"]))
+            return jsonify(ok=True, checked=False)
+        db.run(insert(checks).values(challenge_id=cid, member_id=g.m["id"], day=today, at=time.time()))
+        mine = len(v["checks"].get(str(g.m["id"]), [])) + 1
+        if mine == c["days"]:
+            core.say(g.m["family_id"], g.m["id"], f"🏆 {g.m['name']} finished the challenge: {c['title']}!")
+            if c["points"] and g.m["role"] == "child":
+                now = time.time()                                   # paid as an approved job, so it counts like any other points
+                db.run(insert(db.chores).values(family_id=g.m["family_id"], title="Challenge: " + c["title"], emoji=c["emoji"], points=c["points"], to_id=g.m["id"],
+                                                created_by=c["created_by"], created=now, status="approved", done_by=g.m["id"], done_at=now, approved_by=c["created_by"], approved_at=now))
+        core.push_family(g.m["family_id"], "challenge", {"id": cid}, skip=g.m["id"])
+        return jsonify(ok=True, checked=True, count=mine)
+
     # ------------------------------------------------------------ app updates: the installed app asks "is there a newer Opal?"
-    WEB_VERSION, WEB_NAME = 73, "7.3"
+    WEB_VERSION, WEB_NAME = 80, "8.0"
     WHATS_NEW = [
+        {"version": 80, "name": "8.0", "items": [["🎨", "A new, lighter design", "Smaller and calmer on computers, and a real app feel on phones."],
+                                                 ["📱", "Android app = Opal", "The Android app now shows the new Opal and gets every update straight away."],
+                                                 ["🚶", "Safe arrival", "Start a walk-me-home timer, or ask to be told when a child gets somewhere."],
+                                                 ["🩺", "Medical ID", "Allergies, medicines and contacts for everyone, shown with every SOS."],
+                                                 ["🏁", "Family challenges", "Daily goals you do together, with progress, streaks and points."],
+                                                 ["🗓️", "Month calendar", "See the whole month, with countdowns to the days you can't wait for."],
+                                                 ["📈", "Screen time insights", "Two weeks of screen time, top apps and this week against last."],
+                                                 ["🧵", "Today's trail", "See where someone has been today on the map."],
+                                                 ["🔎", "Search everything", "Ctrl+K (or the search button) to jump to anyone, anything, anywhere."],
+                                                 ["🖼️", "Slideshow and On this day", "Play the family album, and see photos from this day before."],
+                                                 ["🌈", "Your colours", "Pick an accent colour and a compact or comfy layout."],
+                                                 ["🧒", "Kid home", "Kids get their own home: jobs, points, challenges and screen time at a glance."]]},
         {"version": 73, "name": "7.3", "items": [["🔄", "Updates, not reinstalls", "Opal now tells you when a new version is ready. One tap and you're up to date."],
                                                  ["⏰", "Reminders", "Set reminders for yourself or the kids in Family → Reminders."],
                                                  ["💬", "Quick replies", "\"On my way\", \"OK 👍\", \"Call me\": one tap in the chat."],

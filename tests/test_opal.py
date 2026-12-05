@@ -130,5 +130,22 @@ class Opal(unittest.TestCase):
         self.assertEqual(r["streak"], 1)
         self.assertEqual(len(self.c.get("/api/opal/question", headers=self.kid).get_json()["answers"]), 2)
 
+    def test_medical_id_and_challenges(self):
+        r = self.c.post("/api/opal/medical", headers=self.mum, json={"member": self.kid_id, "blood": "O+", "allergies": "Peanuts", "junk": "x"})
+        self.assertEqual(r.status_code, 200); self.assertNotIn("junk", r.get_json()["data"])
+        self.assertEqual(self.c.post("/api/opal/medical", headers=self.kid, json={"member": self.mum_id, "blood": "A"}).status_code, 403)
+        people = {p["member"]: p for p in self.c.get("/api/opal/medical", headers=self.kid).get_json()["people"]}
+        self.assertEqual(people[self.kid_id]["data"]["allergies"], "Peanuts")
+        cid = self.c.post("/api/opal/challenges", headers=self.mum, json={"title": "Read 20 min", "emoji": "📚", "days": 1, "points": 15}).get_json()["id"]
+        r = self.c.post(f"/api/opal/challenges/{cid}/check", headers=self.kid).get_json()
+        self.assertTrue(r["checked"]); self.assertEqual(r["count"], 1)
+        ch = self.c.get("/api/opal/challenges", headers=self.mum).get_json()["challenges"][0]
+        self.assertTrue(ch["active"]); self.assertEqual(len(ch["checks"][str(self.kid_id)]), 1)
+        self.assertTrue(any("finished the challenge" in b for b in self.chat()))
+        self.assertEqual(server.balances(db.one(db.select(db.members).where(db.members.c.id == self.kid_id))["family_id"]).get(self.kid_id), 15, "points paid once")
+        self.assertFalse(self.c.post(f"/api/opal/challenges/{cid}/check", headers=self.kid).get_json()["checked"], "tapping again undoes today")
+        self.assertEqual(self.c.delete(f"/api/opal/challenges/{cid}", headers=self.kid).status_code, 403)
+        self.assertEqual(self.c.delete(f"/api/opal/challenges/{cid}", headers=self.mum).status_code, 200)
+
 if __name__ == "__main__":
     unittest.main()

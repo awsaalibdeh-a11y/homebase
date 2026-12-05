@@ -42,7 +42,7 @@ object Notifications {
         PendingIntent.getActivity(c, next++, Intent(c, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP; extra?.let { putExtra("open", it) } }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     fun service(c: Context, text: String): Notification =
-        NotificationCompat.Builder(c, CH_SERVICE).setSmallIcon(R.drawable.ic_stat_home).setContentTitle("Mellow").setContentText(text)
+        NotificationCompat.Builder(c, CH_SERVICE).setSmallIcon(R.drawable.ic_stat_home).setContentTitle("Opal").setContentText(text)
             .setOngoing(true).setSilent(true).setCategory(NotificationCompat.CATEGORY_SERVICE).setContentIntent(open(c)).build()
 
     fun post(c: Context, channel: String, title: String, text: String, open: String? = null, urgent: Boolean = false) {
@@ -50,7 +50,9 @@ object Notifications {
         val n = NotificationCompat.Builder(c, channel).setSmallIcon(R.drawable.ic_stat_home).setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(open(c, open))
             .setPriority(if (channel == CH_QUIET) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
-            .setCategory(if (urgent) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE).build()
+            .setCategory(if (urgent) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
+            .apply { if (urgent) setFullScreenIntent(open(c, open), true) }        // an SOS takes over the screen, even on the lock screen
+            .build()
         runCatching { NotificationManagerCompat.from(c).notify(next++, n) }
     }
 

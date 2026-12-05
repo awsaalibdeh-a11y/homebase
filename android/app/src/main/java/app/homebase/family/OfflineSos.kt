@@ -29,7 +29,7 @@ object OfflineSos {
         if (to.isEmpty()) return 0
         val name = ctx.hb.store.myName.ifBlank { "Someone" }
         val where = if (lat != null && lng != null) "https://maps.google.com/?q=%.5f,%.5f".format(lat, lng) else "location not known"
-        val text = "SOS from Mellow: $name needs help. Location: $where (sent by text because there was no internet)."
+        val text = "SOS from Opal: $name needs help. Location: $where (sent by text because there was no internet)."
         val sms = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
         var sent = 0
         to.forEach { n -> if (runCatching { sms.sendMultipartTextMessage(n, null, sms.divideMessage(text), null, null) }.isSuccess) sent++ }

@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 
-/** A home-screen SOS button. It opens Mellow on a 3-second countdown (so a pocket tap can be cancelled), then sends the SOS. */
+/** A home-screen SOS button. It opens Opal on a 3-second countdown (so a pocket tap can be cancelled), then sends the SOS. */
 class SosWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val open = Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP; putExtra("open", "sos") }

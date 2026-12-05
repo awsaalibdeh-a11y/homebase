@@ -7,7 +7,7 @@ import java.util.Calendar
  *  Anything the user does on purpose still goes through, and the background stays on while the app is open on screen. */
 object Night {
     @Volatile var appOpen = false
-    @Volatile var restTo = 7
+    @Volatile var restTo = 0                                     // no rest until the server asks (Opal on Railway never does)
     @Volatile var restUntil = 0L
 
     fun quiet(): Boolean = !appOpen && (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < restTo || System.currentTimeMillis() / 1000 < restUntil)

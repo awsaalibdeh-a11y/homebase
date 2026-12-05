@@ -5,10 +5,24 @@
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
-const VERSION = 73;
+const VERSION = 80;
 // screenshots of the made-up test family on a developer's own computer only: /app#t=<token>&v=<view>
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.hash.startsWith("#t=")) { const h = new URLSearchParams(location.hash.slice(1)); try { localStorage.setItem("hb_token", h.get("t")); if (h.get("v")) localStorage.setItem("opal_view", h.get("v")); if (h.get("s")) localStorage.setItem("opal_sub", h.get("s")); if (h.get("th")) localStorage.setItem("opal_look", h.get("th")); if (h.get("g")) localStorage.setItem("opal_gate", "1"); if (h.get("sos")) window.OPAL_SOS_TEST = true; } catch (e) { } window.OPAL_SHOT = true; try { sessionStorage.setItem("legion.splash", "1"); } catch (e) { } history.replaceState(null, "", location.pathname); }
 const S = { token: store("hb_token") || "", me: null, fam: null, members: [], places: [], view: store("opal_view") || "home", sub: store("opal_sub") || "calendar", thread: 0, msgs: [], cursor: -1, rest: { quiet: 7, until: 0 }, lastInput: Date.now(), running: false, map: null, mini: null, imgs: {}, ai: [], sosSeen: {} };
+
+/* Opal 8: inside the Android app the page and the phone share one sign-in */
+const inAndroid = /OpalAndroid/.test(navigator.userAgent) && !!window.OpalAndroid;
+function androidSave(t) { try { if (inAndroid) window.OpalAndroid.saveToken(t || ""); } catch (e) { } }
+if (!S.token && inAndroid) { try { S.token = window.OpalAndroid.token() || ""; if (S.token) store("hb_token", S.token); } catch (e) { } }
+if (inAndroid) document.documentElement.classList.add("android");
+/* your colours: accent and layout size */
+const ACCENTS = { opal: ["#6d4fb3", "Opal"], rose: ["#b83d68", "Rose"], teal: ["#1d7a7a", "Teal"], forest: ["#2f7d4f", "Forest"], amber: ["#a8620c", "Amber"], ink: ["#3a3835", "Ink"] };
+function applyLook() {
+  const a = ACCENTS[store("opal_accent") || "opal"] || ACCENTS.opal, r = document.documentElement;
+  r.style.setProperty("--accent", a[0]); r.style.setProperty("--accent-soft", a[0] + "1a");
+  r.dataset.density = store("opal_density") || "compact";
+}
+applyLook();
 
 const I = {
   home: '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>',
@@ -22,6 +36,7 @@ const I = {
   photo: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m20.5 16-4.5-4.5L7 19"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
   orb: '<svg viewBox="0 0 24 24"><path d="M12 3.5 13.9 9l5.6 1.9-5.6 2L12 18.5l-1.9-5.6-5.6-2L10.1 9z" fill="#2a2233" stroke="none"/></svg>',
 };
 
@@ -71,7 +86,7 @@ function sosOverlay(p) {
     ${lat != null ? `<div class="sosx-map" id="sosmap"></div>` : ""}
     <div class="row" style="justify-content:center;margin-top:22px;gap:12px"><button class="btn primary" id="sosgo">Open the map</button><button class="btn" id="sosmsg">Message ${esc(first(who.name))}</button></div>
     <div class="sosx-bar"><i></i></div><div class="tiny" style="opacity:.75;margin-top:8px">Closes in 10 seconds · tap anywhere outside to close</div></div>`;
-  document.body.append(el); hydrate(el);
+  document.body.append(el); hydrate(el); sosMedical(el, who);
   try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch (e) { }
   try { const ac = new (window.AudioContext || window.webkitAudioContext)(); [0, .45, .9].forEach(t => { const o = ac.createOscillator(), g = ac.createGain(); o.type = "square"; o.frequency.value = 880; g.gain.value = .06; o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + .28); }); } catch (e) { }
   let map = null;
@@ -108,6 +123,7 @@ function placeOf(m) {
 function ago(ts) { const s = Date.now() / 1000 - ts; return s < 90 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; }
 function whereText(m) {
   if (m.sos) return "🚨 SOS: needs help";
+  if (m.walk) return `🚶 Walking to ${m.walk.place}`;
   if (m.share === "off") return "Location off";
   if (m.share === "paused") return "Location paused";
   const p = placeOf(m);
@@ -158,7 +174,7 @@ function welcome(mode = "start") {
       e.preventDefault(); const f = new FormData(e.target);
       const dev = /iPad|Tablet|Android(?!.*Mobile)/i.test(navigator.userAgent) ? "Tablet" : /Mobile|Android|iPhone/i.test(navigator.userAgent) ? "Phone" : "Laptop";
       const d = await go(() => api("/api/signin/login", "POST", { username: f.get("username"), password: f.get("password"), device: dev }));
-      if (d && d.token) { S.token = d.token; store("hb_token", d.token); history.replaceState(null, "", location.pathname); start(); }
+      if (d && d.token) { S.token = d.token; store("hb_token", d.token); androidSave(d.token); history.replaceState(null, "", location.pathname); start(); }
     };
     return;
   }
@@ -167,13 +183,13 @@ function welcome(mode = "start") {
   $("#wf").onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     const d = await go(() => mode === "start" ? api("/api/family", "POST", { family: f.get("family"), name: f.get("name"), emoji }) : api("/api/join", "POST", { code: String(f.get("code")).trim().toUpperCase(), name: f.get("name"), emoji }));
-    if (d && d.token) { S.token = d.token; store("hb_token", d.token); if (mode === "start") store("opal_gate", "1"); history.replaceState(null, "", location.pathname); start(); }
+    if (d && d.token) { S.token = d.token; store("hb_token", d.token); androidSave(d.token); if (mode === "start") store("opal_gate", "1"); history.replaceState(null, "", location.pathname); start(); }
   };
 }
-function signOut() { store("hb_token", null); store("opal_gate", null); S.token = ""; S.running = false; location.reload(); }
+function signOut() { androidSave(""); store("hb_token", null); store("opal_gate", null); S.token = ""; S.running = false; location.reload(); }
 
 /* ---------------------------------------------------------------- the download gate: a family made on the website carries on in the app */
-const installed = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches || navigator.standalone === true;
+const installed = () => inAndroid || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches || navigator.standalone === true;
 let installEvt = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
 addEventListener("appinstalled", () => { const s = $("#gState"); if (s) s.innerHTML = "✅ <b>Opal is installed.</b> Open it from your desktop, Start menu or home screen: you're already signed in."; });
@@ -210,11 +226,13 @@ const NAV = () => [["home", "Home", I.home], ["map", "Map", I.map], ["chat", "Ch
 function shell() {
   $("#root").innerHTML = `<div class="app"><aside class="side dk"><div class="logo"><div class="gem">${I.orb}</div><b>Opal</b></div>
       ${NAV().map(([k, t, ic]) => `<button class="navb" data-v="${k}">${ic}${t}</button>`).join("")}
+      <button class="searchb" id="srch">${I.search}<span>Search</span><kbd>Ctrl K</kbd></button>
       <div class="lab">${esc(S.fam.name)}</div><div class="fam-mini" id="fammini"></div>
       <div class="foot"><button class="askbtn" data-v="ai"><span style="font-size:22px">✨</span><span>Ask Opal<small>Your family's assistant</small></span></button><button class="navb" data-v="settings">${I.gear}Settings</button></div></aside>
     <main class="main" id="main"></main>
     <nav class="tabs dk">${NAV().map(([k, t, ic]) => `<button data-v="${k}">${ic}<span>${t}</span></button>`).join("")}</nav></div>`;
   $$(".side [data-v], .tabs [data-v]").forEach(b => b.onclick = () => show(b.dataset.v));
+  $("#srch").onclick = palette;
 }
 function paintFamMini() {
   const el = $("#fammini"); if (!el) return;
@@ -232,9 +250,9 @@ function show(v, sub) {
   ({ home: viewHome, map: viewMap, chat: viewChat, kids: viewKids, me: viewMe, family: viewFamily, ai: viewAI, settings: viewSettings })[v]();
   hydrate(main); paintFamMini();
 }
-const mobBtns = () => `<button class="icon-btn mob" data-ai aria-label="Ask Opal" style="background:var(--opal);color:#2a2233">${I.spark}</button><button class="icon-btn mob" id="gear" aria-label="Settings">${I.gear}</button>`;
+const mobBtns = () => `<button class="icon-btn mob" data-srch aria-label="Search">${I.search}</button><button class="icon-btn mob" data-ai aria-label="Ask Opal" style="background:var(--opal);color:#2a2233">${I.spark}</button><button class="icon-btn mob" id="gear" aria-label="Settings">${I.gear}</button>`;
 const header = (title, sub, right = "") => `<div class="top"><div class="grow"><h1>${title}</h1>${sub ? `<div class="muted small" style="margin-top:4px">${sub}</div>` : ""}</div>${right}${mobBtns()}</div>`;
-function wireHeader() { const g = $("#gear"); if (g) g.onclick = () => show("settings"); $$("[data-ai]").forEach(b => b.onclick = () => show("ai")); }
+function wireHeader() { const g = $("#gear"); if (g) g.onclick = () => show("settings"); $$("[data-ai]").forEach(b => b.onclick = () => show("ai")); $$("[data-srch]").forEach(b => b.onclick = palette); }
 
 /* ---------------------------------------------------------------- Home */
 function briefLines(chores, plans, rems) {
@@ -262,7 +280,8 @@ async function viewHome() {
     <div class="card dk hero"><div style="position:relative;z-index:1"><h1>${greet()}, ${esc(first(me.name))}</h1>
         <div class="meta"><span>${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</span><span id="wxchip" class="hidden"></span>${me.status ? `<span>${esc(me.status.emoji || "")} ${esc(me.status.text || "")}</span>` : ""}</div>
         <div class="brief" id="brief"><div>Getting your day ready…</div></div></div>
-      <div class="quick"><button class="sos" id="sosb"><span class="fill"></span><span class="ic">🚨</span>Hold for SOS</button><button id="okb"><span class="ic">✅</span>I'm OK</button>${meIs("parent") ? `<button id="omw"><span class="ic">🚗</span>On my way</button>` : `<button id="pku"><span class="ic">🚙</span>Pick me up</button>`}<button id="stb"><span class="ic">${esc((me.status && me.status.emoji) || "💭")}</span>${me.status ? "Status" : "Set status"}</button></div></div>
+      <div class="quick"><button class="sos" id="sosb"><span class="fill"></span><span class="ic">🚨</span>Hold for SOS</button><button id="okb"><span class="ic">✅</span>I'm OK</button>${meIs("parent") ? `<button id="omw"><span class="ic">🚗</span>On my way</button>` : `<button id="pku"><span class="ic">🚙</span>Pick me up</button>`}<button id="wkb" class="${me.walk ? "on" : ""}"><span class="ic">🚶</span>${me.walk ? "Walking…" : "Safe walk"}</button><button id="stb"><span class="ic">${esc((me.status && me.status.emoji) || "💭")}</span>${me.status ? "Status" : "Set status"}</button><button id="mdb"><span class="ic">🩺</span>Medical ID</button></div></div>
+    ${meIs("child") ? `<div class="card kidhome" id="kidhome"><div class="skel-line"></div><div class="skel-line" style="width:60%"></div></div>` : ""}
     <div class="homegrid">
       <div class="card people">${S.members.map(m => `<button class="person" data-p="${m.id}">${avatar(m)}<div class="grow"><h3>${esc(first(m.name))}${m.id === me.id ? ' <span class="faint small">· you</span>' : ""}</h3><div class="where">${esc(whereText(m))}</div>${m.status ? `<div class="stat">${esc(m.status.emoji || "")} ${esc(m.status.text || "")}</div>` : m.lock ? `<div class="stat" style="color:var(--warn)">🔒 Locked</div>` : ""}</div>${(m.battery ?? -1) >= 0 ? `<span class="bat ${m.battery < 20 ? "low" : ""}" style="--v:${m.battery / 100}"><i></i>${m.battery}%</span>` : ""}</button>`).join("")}
         ${S.members.length < 2 && meIs("parent") ? `<button class="btn sm" id="invh" style="margin:10px 12px 4px">+ Invite your family</button>` : ""}</div>
@@ -274,7 +293,8 @@ async function viewHome() {
   </div>`;
   wireHeader();
   $$("[data-p]").forEach(b => b.onclick = () => personSheet(byId(+b.dataset.p)));
-  holdSOS($("#sosb")); $("#okb").onclick = checkIn; $("#stb").onclick = statusSheet;
+  holdSOS($("#sosb")); $("#okb").onclick = checkIn; $("#stb").onclick = statusSheet; $("#wkb").onclick = walkSheet; $("#mdb").onclick = () => show("family", "medical");
+  if (meIs("child")) paintKidHome();
   const omw = $("#omw"); if (omw) omw.onclick = onMyWay; const pku = $("#pku"); if (pku) pku.onclick = pickMeUp;
   paintQuestion();
   const inv = $("#invh"); if (inv) inv.onclick = () => show("settings");
@@ -367,7 +387,8 @@ function personSheet(m) {
       <div class="well" style="text-align:center"><b>${p ? esc(p.emoji) : "📍"}</b><div class="tiny muted">${p ? esc(p.name) : "not at a place"}</div></div>
       <div class="well" style="text-align:center"><b>${m.screen && !m.screen.hidden ? mins(m.screen.today) : "—"}</b><div class="tiny muted">screen today</div></div></div>
     <div class="acts" style="flex-wrap:wrap">${!mine ? `<button class="btn" id="pchat">💬 Message</button>` : ""}${m.location ? `<button class="btn" id="pmap">📍 On the map</button>` : ""}${m.location && !mine ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${m.location.lat},${m.location.lng}">🧭 Directions</a>` : ""}${!mine && !m.location ? `<button class="btn" id="pping">📍 Ask where</button>` : ""}${!mine ? `<button class="btn" id="pkudos">💜 Thanks</button>` : ""}
-      ${meIs("parent") && m.role === "child" ? `<button class="btn" id="pcrit">🛡️ Check in on them</button>` : ""}</div>
+      ${meIs("parent") && m.role === "child" ? `<button class="btn" id="pcrit">🛡️ Check in on them</button><button class="btn" id="pexp">🔔 Tell me when they arrive</button>` : ""}${mine || (meIs("parent") && m.role === "child") ? `<button class="btn" id="ptrail">🧵 Today's trail</button>` : ""}</div>
+    ${m.walk ? `<div class="well row" style="margin-top:14px"><span style="font-size:22px">🚶</span><div class="grow"><b>Walking to ${esc(m.walk.place)}</b><div class="tiny muted">Started ${clock(m.walk.started)} · expected by ${clock(m.walk.until)}</div></div></div>` : ""}
     ${!mine ? `<label class="lbl">Send ${esc(first(m.name))} something</label><div class="row wrap waves">${["👋", "❤️", "🤗", "😘", "🎉", "🌟", "😂", "💪"].map(e => `<button class="chip" data-wave="${e}">${e}</button>`).join("")}</div>` : ""}
     <div id="ptl"></div>`, (sc, close) => {
     $$("[data-wave]", sc).forEach(b => b.onclick = async () => { if (await go(() => api("/api/opal/wave", "POST", { to: m.id, emoji: b.dataset.wave }), `Sent ${b.dataset.wave} to ${first(m.name)}`)) rain(b.dataset.wave, 12); });
@@ -377,6 +398,8 @@ function personSheet(m) {
     on("#pmap", () => { show("map"); setTimeout(() => S.map && S.map.setView([m.location.lat, m.location.lng], 16), 200); });
     on("#pping", () => go(() => api("/api/ping", "POST", { to: m.id }), `Asked ${first(m.name)} where they are`));
     on("#pkudos", () => go(() => api("/api/kudos", "POST", { to: m.id, emoji: "💜", reason: "Thank you!" }), `Sent ${first(m.name)} a thank-you`));
+    on("#pexp", () => expectSheet(m));
+    on("#ptrail", () => showTrail(m));
     on("#pcrit", () => go(() => api(`/api/members/${m.id}/critical`, "POST"), `${first(m.name)} will be asked to check in`));
   });
 }
@@ -507,12 +530,13 @@ async function viewKids() {
         ${k.screen && k.screen.hidden ? `<div class="lockbar" style="color:var(--mute)">${esc(first(k.name))} switched screen time sharing off</div>` : `<div class="bars">${days.map(d => `<div><i class="${lim && d.sec > lim * 60 ? "over" : ""}" style="height:${Math.max(3, d.sec / top * 100)}%"></i><span>${new Date(d.key).toLocaleDateString([], { weekday: "narrow" })}</span></div>`).join("")}</div>`}
         ${k.lock ? `<div class="lockbar">🔒 Locked until ${clock(k.lock.until)} <button class="btn sm" data-unlock="${k.id}" style="margin-left:auto">Unlock</button></div>` : ""}
         ${(k.blocks || []).length ? `<div class="lockbar">⏸ Paused: ${k.blocks.map(b => esc(b.label || b.key)).slice(0, 4).join(", ")}${k.blocks.length > 4 ? "…" : ""} <button class="btn sm" data-unblock="${k.id}" style="margin-left:auto">Resume</button></div>` : ""}
-        <div class="kid-actions"><button data-lock="${k.id}"><span class="ic">🔒</span>Lock devices</button><button data-pause="${k.id}"><span class="ic">⏸</span>Pause games</button><button data-limit="${k.id}"><span class="ic">⏱️</span>Daily limit</button><button data-devs="${k.id}"><span class="ic">💻</span>Computers</button></div></div></div>`;
+        <div class="kid-actions"><button data-lock="${k.id}"><span class="ic">🔒</span>Lock devices</button><button data-pause="${k.id}"><span class="ic">⏸</span>Pause games</button><button data-limit="${k.id}"><span class="ic">⏱️</span>Daily limit</button><button data-devs="${k.id}"><span class="ic">💻</span>Computers</button><button data-ins="${k.id}"><span class="ic">📈</span>Insights</button></div></div></div>`;
   }).join("");
   $$("[data-lock]").forEach(b => b.onclick = () => lockSheet(byId(+b.dataset.lock)));
   $$("[data-pause]").forEach(b => b.onclick = () => pauseSheet(byId(+b.dataset.pause)));
   $$("[data-limit]").forEach(b => b.onclick = () => limitSheet(byId(+b.dataset.limit), rules));
   $$("[data-devs]").forEach(b => b.onclick = () => devicesSheet(byId(+b.dataset.devs)));
+  $$("[data-ins]").forEach(b => b.onclick = () => insightsSheet(byId(+b.dataset.ins), (rules.limits || {})[+b.dataset.ins] || 0));
   $$("[data-unlock]").forEach(b => b.onclick = async () => { await go(() => api(`/api/lock/${b.dataset.unlock}/release`, "POST"), "Unlocked"); await refresh(); viewKids(); });
   $$("[data-unblock]").forEach(b => b.onclick = async () => { const k = byId(+b.dataset.unblock); for (const bl of k.blocks || []) await api(`/api/blocks/${bl.id}`, "DELETE").catch(() => { }); toast("Games back on"); await refresh(); viewKids(); });
   jobsList(chores, kids); rewardsList(rewards); leaderboard(kids, chores, rewards);
@@ -639,12 +663,12 @@ async function viewMe() {
 }
 
 /* ---------------------------------------------------------------- Family: calendar, album, places, routines, report, moods */
-const SUBS = [["calendar", "📅 Calendar"], ["lists", "🛒 Lists"], ["reminders", "⏰ Reminders"], ["album", "🖼️ Album"], ["routines", "⚙️ Routines"], ["report", "📊 Report"], ["moods", "💜 Moods"]];
+const SUBS = [["calendar", "📅 Calendar"], ["challenges", "🏁 Challenges"], ["lists", "🛒 Lists"], ["reminders", "⏰ Reminders"], ["album", "🖼️ Album"], ["medical", "🩺 Medical ID"], ["routines", "⚙️ Routines"], ["report", "📊 Report"], ["moods", "💜 Moods"]];
 function viewFamily() {
   $("#main").innerHTML = `<div class="view">${header("Family", esc(S.fam.name))}<div class="subnav">${SUBS.map(([k, t]) => `<button class="chip ${S.sub === k ? "on" : ""}" data-s="${k}">${t}</button>`).join("")}</div><div id="sub"></div></div>`;
   wireHeader();
   $$("[data-s]").forEach(b => b.onclick = () => show("family", b.dataset.s));
-  const SUBV = { calendar: subCalendar, lists: subLists, reminders: subReminders, album: subAlbum, routines: subRoutines, report: subReport, moods: subMoods };
+  const SUBV = { calendar: subCalendar, challenges: subChallenges, medical: subMedical, lists: subLists, reminders: subReminders, album: subAlbum, routines: subRoutines, report: subReport, moods: subMoods };
   (SUBV[S.sub] || subCalendar)();
 }
 async function subReminders() {
@@ -688,6 +712,7 @@ async function subCalendar() {
       ${bdays.slice(0, 3).map(({ m, t }) => `<div class="card row" style="padding:16px 18px"><div class="count"><b>${Math.ceil((t - new Date()) / 864e5)}</b><small>days</small></div><div><h3>🎂 ${esc(first(m.name))}'s birthday</h3><div class="muted small">${t.toLocaleDateString([], { day: "numeric", month: "long" })}</div></div></div>`).join("")}</div>
     <div class="sec-h"><h2>Coming up</h2><button id="addpl">+ Plan</button></div>
     <div class="list">${(p.plans || []).filter(x => x.start > Date.now() / 1000 - 3600).map(x => `<div class="item"><div class="count" style="min-width:58px;height:58px"><b style="font-size:19px">${new Date(x.start * 1000).getDate()}</b><small>${new Date(x.start * 1000).toLocaleDateString([], { month: "short" })}</small></div><div class="grow"><div class="t1">${esc(x.emoji || "📅")} ${esc(x.title)}</div><div class="t2">${dayName(x.start)} · ${clock(x.start)} · ${(x.in || []).map(i => esc(byId(i)?.emoji || "")).join("")} going</div></div><button class="btn sm ${x.mine === "in" ? "primary" : ""}" data-rsvp="${x.id}">${x.mine === "in" ? "✓ In" : "I'm in"}</button></div>`).join("") || `<div class="card empty">Nothing planned. Add football, a dinner, a trip.</div>`}</div>`;
+  paintMonth(p.plans || [], c.countdowns || [], bdays);
   $("#addpl").onclick = () => dateSheet("New plan", "Grandma's dinner", async (title, ts, emoji) => api("/api/plans", "POST", { title, start: ts, emoji }), subCalendar);
   $("#addc").onclick = () => dateSheet("New countdown", "Summer trip", async (title, ts, emoji) => api("/api/countdowns", "POST", { title, at: ts, emoji }), subCalendar, true);
   $$("[data-rsvp]").forEach(b => b.onclick = async () => { const p0 = (p.plans || []).find(x => x.id === +b.dataset.rsvp); await go(() => api(`/api/plans/${b.dataset.rsvp}/rsvp`, "POST", { answer: p0.mine === "in" ? "out" : "in" })); subCalendar(); });
@@ -706,6 +731,15 @@ async function subAlbum() {
   const d = await api("/api/album").catch(() => ({ photos: [] }));
   $("#sub").innerHTML = `<div class="sec-h"><h2>Family album</h2><label class="btn sm" style="cursor:pointer">${I.plus} Add photos<input type="file" accept="image/*" multiple id="alf" hidden></label></div>
     ${(d.photos || []).length ? `<div class="album">${d.photos.map(p => `<button data-full="${esc(p.url)}"><img data-src="${esc(p.url)}" alt=""></button>`).join("")}</div>` : `<div class="card empty"><div class="big">🖼️</div>Photos sent in the chat land here. Add your favourites too.</div>`}`;
+  const ph = d.photos || [];
+  if (ph.length) {
+    const now = new Date(), otd = ph.filter(x => { const t = new Date(x.at * 1000); return t.getDate() === now.getDate() && (t.getMonth() !== now.getMonth() || t.getFullYear() !== now.getFullYear()); });
+    const wk = otd.length ? otd : ph.filter(x => Math.abs(Date.now() / 1000 - x.at - 7 * 86400) < 86400);
+    $("#sub").insertAdjacentHTML("afterbegin", `<div class="card dk otd"><div class="grow"><div class="tiny" style="font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)">${otd.length ? "On this day" : wk.length ? "A week ago" : "Your album"}</div>
+      <h2 style="margin-top:4px">${otd.length ? `${otd.length} photo${otd.length === 1 ? "" : "s"} from this day` : wk.length ? "Remember this week?" : `${ph.length} family photo${ph.length === 1 ? "" : "s"}`}</h2>
+      <div class="otd-strip">${(wk.length ? wk : ph).slice(0, 6).map(x => `<img data-src="${esc(x.url)}" alt="">`).join("")}</div></div><button class="btn primary" id="slide">▶ Slideshow</button></div>`);
+    $("#slide").onclick = () => slideshow(wk.length ? wk.concat(ph.filter(x => !wk.includes(x))) : ph);
+  }
   hydrate($("#sub"));
   $("#alf").onchange = async () => { for (const f of $("#alf").files) { const r = await go(async () => api("/api/images", "POST", { image: await fileToData(f) })); if (r && r.url) await api("/api/album", "POST", { url: r.url }).catch(() => { }); } toast("Added to the album"); subAlbum(); };
   $$("[data-full]").forEach(b => b.onclick = () => sheet(`<img id="fullimg" style="width:100%;border-radius:16px" alt=""><div class="acts"><button class="btn" data-close>Close</button></div>`, sc => authImg(b.dataset.full, $("#fullimg", sc))));
@@ -812,7 +846,10 @@ async function viewSettings() {
   const me = S.me, look = document.documentElement.dataset.look || "opal";
   $("#main").innerHTML = `<div class="view" style="max-width:720px">${header("Settings", "")}
     <div class="card dk row">${avatar(me, "lg")}<div class="grow"><h2>${esc(me.name)}</h2><div class="muted small">${me.role === "parent" ? "Parent" : "Child"} in ${esc(S.fam.name)}</div></div><label class="btn sm" style="cursor:pointer">Photo<input type="file" accept="image/*" id="pfp" hidden></label><button class="btn sm" id="ename">Edit</button></div>
-    <div class="sec-h"><h2>Look</h2></div><div class="card"><div class="seg" id="th"><button data-t="opal" class="${look === "opal" ? "on" : ""}">◐ Stone + graphite</button><button data-t="night" class="${look === "night" ? "on" : ""}">● Night</button></div></div>
+    <div class="sec-h"><h2>Look</h2></div><div class="card"><div class="seg" id="th"><button data-t="opal" class="${look === "opal" ? "on" : ""}">◐ Stone + graphite</button><button data-t="night" class="${look === "night" ? "on" : ""}">● Night</button></div>
+      <label class="lbl">Accent colour</label><div class="row wrap swatches">${Object.entries(ACCENTS).map(([k, [c, n]]) => `<button class="sw ${(store("opal_accent") || "opal") === k ? "on" : ""}" data-acc="${k}" style="--c:${c}" title="${n}" aria-label="${n}"></button>`).join("")}</div>
+      <label class="lbl">Layout</label><div class="seg" id="dens"><button data-d="compact" class="${(store("opal_density") || "compact") === "compact" ? "on" : ""}">Compact</button><button data-d="comfy" class="${store("opal_density") === "comfy" ? "on" : ""}">Comfy</button></div></div>
+    ${inAndroid ? `<div class="sec-h"><h2>This phone</h2></div><div class="card"><div class="list"><button class="item" id="aperm"><div class="t-ic">📱</div><div class="grow"><div class="t1">Phone permissions</div><div class="t2">Location in the background, notifications, battery, screen time</div></div></button><button class="item" id="ascreen"><div class="t-ic">🎮</div><div class="grow"><div class="t1">Screen time on this phone</div><div class="t2">What counts, what's paused, and today's apps</div></div></button></div></div>` : ""}
     <div class="sec-h"><h2>Location</h2></div><div class="card"><div class="row between"><div><h3>Share my location</h3><div class="muted small">${me.share === "on" ? "Your family can see where you are." : me.share === "paused" ? "Paused for now." : "Off: your family can't see you on the map."}</div></div><button class="toggle ${me.share === "on" ? "on" : ""}" id="shr"></button></div>
       <div class="row wrap" style="margin-top:14px"><button class="chip" data-pause="60">Pause 1 hour</button><button class="chip" data-pause="180">Pause 3 hours</button><button class="chip" id="locnow">📍 Update from this device</button></div></div>
     ${meIs("parent") ? `<div class="sec-h"><h2>Family</h2></div><div class="card"><div class="row between"><div><h3>Invite someone</h3><div class="muted small">They type the code in Opal on their phone or laptop.</div></div><div class="row"><button class="btn sm" data-inv="child">Child</button><button class="btn sm" data-inv="parent">Parent</button></div></div><div id="invout" style="margin-top:12px"></div></div>` : ""}
@@ -823,6 +860,9 @@ async function viewSettings() {
     <div class="acts" style="margin-top:26px"><button class="btn danger" id="out">Sign out</button></div><p class="tiny faint" style="text-align:center;margin-top:18px">Opal ${(VERSION / 10).toFixed(1)} · made by Awsaa · <button class="tiny accent" id="chkup" style="font-weight:800">Check for updates</button></p></div>`;
   wireHeader();
   $$("#th button").forEach(b => b.onclick = () => { if (b.dataset.t === "night") document.documentElement.dataset.look = "night"; else delete document.documentElement.dataset.look; store("opal_look", b.dataset.t); viewSettings(); });
+  $$("[data-acc]").forEach(b => b.onclick = () => { store("opal_accent", b.dataset.acc); applyLook(); viewSettings(); });
+  $$("#dens button").forEach(b => b.onclick = () => { store("opal_density", b.dataset.d); applyLook(); viewSettings(); });
+  if (inAndroid) { $("#aperm").onclick = () => window.OpalAndroid.openPhoneSettings(); $("#ascreen").onclick = () => window.OpalAndroid.openScreenTime(); $$('a[href="/download"]').forEach(a => a.remove()); const pb = $("#pushb"); if (pb) { const cd = pb.closest(".card"); if (cd.previousElementSibling) cd.previousElementSibling.remove(); cd.remove(); } }
   $("#shr").onclick = async () => { await go(() => api("/api/sharing", "POST", { state: me.share === "on" ? "off" : "on" })); await refresh(); viewSettings(); };
   $$("[data-pause]").forEach(b => b.onclick = async () => { await go(() => api("/api/sharing", "POST", { state: "paused", minutes: +b.dataset.pause }), "Paused"); await refresh(); viewSettings(); });
   $("#locnow").onclick = async () => { const p = await here().catch(() => null); if (!p) return toast("This device didn't share its location"); await go(() => api("/api/location", "POST", { lat: p.lat, lng: p.lng, acc: p.acc }), "Location updated"); refresh(); };
@@ -833,7 +873,7 @@ async function viewSettings() {
   $("#legion").onclick = () => window.HUB && window.HUB.open ? window.HUB.open() : toast("Not available right now");
   paintSignin();
   $("#chkup").onclick = () => checkUpdate(true);
-  $("#dlwin").onclick = async e => { e.preventDefault(); const r = await go(() => api("/api/devices/code", "POST", {})); location.href = "/download/windows" + (r ? "?c=" + r.code : ""); };
+  if ($("#dlwin")) $("#dlwin").onclick = async e => { e.preventDefault(); const r = await go(() => api("/api/devices/code", "POST", {})); location.href = "/download/windows" + (r ? "?c=" + r.code : ""); };
   $("#out").onclick = async () => { if (await ask("Sign out?", "You can join again with an invite code.", "Sign out")) signOut(); };
 }
 async function paintSignin() {
@@ -866,7 +906,7 @@ async function refresh() {
   S.fam = d.family; S.members = d.members; S.places = d.places || []; S.me = S.members.find(m => m.id === d.me);
   return d;
 }
-const REDRAW = { location: ["home", "map"], member: ["home", "kids", "me", "map"], place: ["home", "map"], status: ["home"], chores: ["kids", "me"], routine: ["family"], list: ["home", "family"] };
+const REDRAW = { walk: ["home", "map"], walk_done: ["home", "map"], challenge: ["family"], location: ["home", "map"], member: ["home", "kids", "me", "map"], place: ["home", "map"], status: ["home"], chores: ["kids", "me"], routine: ["family"], list: ["home", "family"] };
 async function loop() {
   while (S.running) {
     if (resting()) { await new Promise(r => setTimeout(r, 15000)); continue; }
@@ -883,6 +923,7 @@ async function loop() {
         }
         if (e.type === "wave") { rain(e.payload.emoji || "👋", 30); toast(`${e.payload.emoji || "👋"} ${e.payload.name || "Someone"} sent you this`); }
         if (e.type === "question" && S.view === "home") paintQuestion();
+        if ((e.type === "walk" || e.type === "walk_done" || e.type === "expect_ok") && e.payload && e.payload.title) toast(e.payload.title);
         if (e.type === "opal") toast("✨ " + (e.payload.text || ""));
         if (e.type === "place") toast(`${e.payload.emoji || "📍"} ${e.payload.name} ${e.payload.kind === "arrive" ? "arrived at" : "left"} ${e.payload.place}`);
         for (const v of REDRAW[e.type] || []) views.add(v);
@@ -896,7 +937,7 @@ async function loop() {
 document.addEventListener("visibilitychange", () => { if (document.hidden && S.pendingUpdate) applyUpdate(); if (!document.hidden && S.running) checkUpdate(); if (!document.hidden && S.running) refresh().then(() => { checkSOS(); if (!document.querySelector(".scrim")) show(S.view); }).catch(() => { }); });
 
 /* ---------------------------------------------------------------- updates: the installed app updates itself, it is never reinstalled */
-const installedApp = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches || navigator.standalone === true;
+const installedApp = () => inAndroid || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches || navigator.standalone === true;
 let updateShown = false;
 async function applyUpdate() {
   try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) { await reg.update().catch(() => { }); if (reg.waiting) reg.waiting.postMessage({ type: "update-now" }); } } catch (e) { }
@@ -928,10 +969,269 @@ async function whatsNew() {                                        // once, righ
     <div class="acts"><button class="btn primary" data-close>Let's go</button></div>`);
   rain("✨", 16);
 }
+/* ================================================================ Opal 8 */
+/* back button on Android (and Esc everywhere): close what's open, then go home */
+window.opalBack = () => {
+  const x = $(".slides") || $(".pal") || $$(".scrim").pop() || $(".sosx");
+  if (x) { x.remove(); return true; }
+  if ($("#main") && S.view !== "home") { show("home"); return true; }
+  return false;
+};
+addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if ($("#main")) palette(); }
+  else if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "") && $("#main") && !$(".pal") && !$(".scrim")) { e.preventDefault(); palette(); }
+  else if (e.key === "Escape" && ($(".pal") || $(".slides"))) { ($(".pal") || $(".slides")).remove(); }
+});
+
+/* ---- search everything */
+function palette() {
+  if ($(".pal")) return;
+  const views = [["🏠", "Home", () => show("home")], ["📍", "Map", () => show("map")], ["💬", "Chat", () => show("chat")], [meIs("parent") ? "🛡️" : "🙂", meIs("parent") ? "Kids" : "Me", () => show(meIs("parent") ? "kids" : "me")],
+    ["✨", "Ask Opal", () => show("ai")], ["⚙️", "Settings", () => show("settings")], ...SUBS.map(([k, t]) => [t.split(" ")[0], t.slice(t.indexOf(" ") + 1), () => show("family", k)])];
+  const acts = [["✅", "Check in: I'm OK", checkIn], ["🚶", "Start a safe walk", walkSheet], ["💭", "Set my status", statusSheet], ["🏁", "New family challenge", () => { show("family", "challenges"); setTimeout(() => challengeSheet(), 250); }],
+    ["⏰", "New reminder", () => show("family", "reminders")], ["🖼️", "Play the album slideshow", async () => { const d = await api("/api/album").catch(() => ({ photos: [] })); (d.photos || []).length ? slideshow(d.photos) : toast("No photos yet"); }],
+    ["🌙", "Switch light / night", () => { const n = document.documentElement.dataset.look === "night"; if (n) delete document.documentElement.dataset.look; else document.documentElement.dataset.look = "night"; store("opal_look", n ? "opal" : "night"); }]];
+  const el = document.createElement("div"); el.className = "pal scrim";
+  el.innerHTML = `<div class="card pal-box"><div class="pal-in">${I.search}<input id="palq" placeholder="Search people, places, pages, actions…" autocomplete="off"><kbd>Esc</kbd></div><div class="pal-list" id="pall"></div></div>`;
+  document.body.append(el);
+  const q = $("#palq", el), list = $("#pall", el); let sel = 0, rows = [];
+  const close = () => el.remove();
+  el.addEventListener("click", e => { if (e.target === el) close(); });
+  const paint = () => {
+    const t = q.value.trim().toLowerCase(), hit = s => !t || s.toLowerCase().includes(t);
+    rows = [
+      ...S.members.filter(m => hit(m.name)).map(m => ({ g: "People", ic: m.emoji, t: m.name, d: whereText(m), f: () => personSheet(m) })),
+      ...S.places.filter(p => !p.pending && hit(p.name)).map(p => ({ g: "Places", ic: p.emoji, t: p.name, d: S.members.filter(m => placeOf(m) === p).map(m => first(m.name)).join(", ") || "Nobody there now", f: () => { show("map"); setTimeout(() => S.map && S.map.setView([p.lat, p.lng], 16), 250); } })),
+      ...views.filter(v => hit(v[1])).map(v => ({ g: "Go to", ic: v[0], t: v[1], d: "", f: v[2] })),
+      ...acts.filter(a => hit(a[1])).map(a => ({ g: "Do", ic: a[0], t: a[1], d: "", f: a[2] })),
+    ];
+    const raw = q.value.trim();
+    if (raw) rows.push({ g: "Do", ic: "✨", t: `Ask Opal: "${raw}"`, d: "", f: () => { show("ai"); setTimeout(() => { const a = $("#aitext"); if (a) { a.value = raw; $("#aiq").requestSubmit(); } }, 150); } },
+                       { g: "Do", ic: "🛒", t: `Add "${raw}" to the shopping list`, d: "", f: () => go(() => api("/api/list", "POST", { text: raw }), "Added to the list 🛒") });
+    sel = Math.max(0, Math.min(sel, rows.length - 1));
+    let g0 = "";
+    list.innerHTML = rows.map((r, i) => `${r.g !== g0 ? `<div class="pal-g">${(g0 = r.g)}</div>` : ""}<button class="pal-row ${i === sel ? "on" : ""}" data-i="${i}"><span class="pal-ic">${esc(r.ic)}</span><span class="grow"><b>${esc(r.t)}</b>${r.d ? `<small>${esc(r.d)}</small>` : ""}</span></button>`).join("") || `<div class="empty small">Nothing found.</div>`;
+    $$("[data-i]", list).forEach(b => b.onclick = () => run(+b.dataset.i));
+    const on = $(".pal-row.on", list); if (on) on.scrollIntoView({ block: "nearest" });
+  };
+  const run = i => { const r = rows[i]; if (!r) return; close(); r.f(); };
+  q.oninput = () => { sel = 0; paint(); };
+  q.onkeydown = e => { if (e.key === "ArrowDown") { sel = Math.min(rows.length - 1, sel + 1); paint(); e.preventDefault(); } else if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); paint(); e.preventDefault(); } else if (e.key === "Enter") run(sel); };
+  paint(); setTimeout(() => q.focus(), 30);
+}
+
+/* ---- safe walk: live until you get there */
+function pickRow(sc, sel, cb) { $$(sel + " button", sc).forEach(b => b.onclick = () => { cb(b); $$(sel + " button", sc).forEach(x => x.classList.toggle("on", x === b)); }); }
+function walkSheet() {
+  const me = S.me;
+  if (me.walk) return sheet(`<div class="row"><div class="t-ic" style="font-size:30px">🚶</div><div class="grow"><h2>Walking to ${esc(me.walk.place)}</h2><div class="muted small">Your family can follow you live. Expected by ${clock(me.walk.until)}.</div></div></div>
+      <div class="acts"><button class="btn" id="wstop">Stop the walk</button><button class="btn primary" id="wsafe">✅ I'm here safe</button></div>`, (sc, close) => {
+    const end = async msg => { if (await go(() => api("/api/walk/stop", "POST"), msg)) { close(); await refresh(); show(S.view); } };
+    $("#wstop", sc).onclick = () => end("Walk stopped"); $("#wsafe", sc).onclick = () => end("Your family knows you're safe 💜");
+  });
+  const places = S.places.filter(p => !p.pending);
+  if (!places.length) return toast("Add a place on the map first (like Home)");
+  sheet(`<h2>🚶 Safe walk</h2><p class="muted small">Your family follows you on the map until you arrive. If you're late, they're told.</p>
+    <label class="lbl">Where to</label><div class="row wrap" id="wp">${places.map((p, i) => `<button class="chip ${i ? "" : "on"}" data-p="${p.id}">${esc(p.emoji)} ${esc(p.name)}</button>`).join("")}</div>
+    <label class="lbl">About how long</label><div class="seg" id="wm">${[10, 20, 30, 45, 60].map(m => `<button data-m="${m}" class="${m === 20 ? "on" : ""}">${m} min</button>`).join("")}</div>
+    <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="wgo">Start walking</button></div>`, (sc, close) => {
+    let place = places[0].id, minutes = 20;
+    pickRow(sc, "#wp", b => place = +b.dataset.p); pickRow(sc, "#wm", b => minutes = +b.dataset.m);
+    $("#wgo", sc).onclick = async () => {
+      const pos = await here().catch(() => null); if (pos) api("/api/location", "POST", { lat: pos.lat, lng: pos.lng, acc: pos.acc }).catch(() => { });
+      if (await go(() => api("/api/walk", "POST", { place, minutes }), "Safe walk started 🚶")) { close(); await refresh(); show(S.view); }
+    };
+  });
+}
+function expectSheet(kid) {
+  const places = S.places.filter(p => !p.pending);
+  if (!places.length) return toast("Add a place on the map first");
+  sheet(`<h2>🔔 Tell me when ${esc(first(kid.name))} arrives</h2><p class="muted small">You get an alert when they get there, and another if they're late.</p>
+    <label class="lbl">Where</label><div class="row wrap" id="ep">${places.map((p, i) => `<button class="chip ${i ? "" : "on"}" data-p="${p.id}">${esc(p.emoji)} ${esc(p.name)}</button>`).join("")}</div>
+    <label class="lbl">Expected within</label><div class="seg" id="em">${[15, 30, 60, 120].map(m => `<button data-m="${m}" class="${m === 30 ? "on" : ""}">${m < 60 ? m + " min" : m / 60 + " h"}</button>`).join("")}</div>
+    <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ego">Tell me</button></div>`, (sc, close) => {
+    let place = places[0].id, minutes = 30;
+    pickRow(sc, "#ep", b => place = +b.dataset.p); pickRow(sc, "#em", b => minutes = +b.dataset.m);
+    $("#ego", sc).onclick = async () => { if (await go(() => api("/api/expect", "POST", { member: kid.id, place, minutes }), `You'll be told when ${first(kid.name)} arrives`)) close(); };
+  });
+}
+
+/* ---- today's trail on the map */
+async function showTrail(m) {
+  const d = await go(() => api(`/api/history?member=${m.id}&hours=24`)); if (!d) return;
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  const pts = (d.points || []).filter(p => p.at * 1000 >= day0);
+  if (pts.length < 2) return toast(`No trail for ${first(m.name)} today yet`);
+  show("map");
+  setTimeout(() => {
+    if (!S.map) return;
+    const ll = pts.map(p => [p.lat, p.lng]);
+    let km = 0; for (let i = 1; i < pts.length; i++) km += metres(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng) / 1000;
+    const line = L.polyline(ll, { color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#6d4fb3", weight: 5, opacity: .85, lineCap: "round" }).addTo(S.map);
+    const dot = L.circleMarker(ll[0], { radius: 7, color: "#fff", weight: 3, fillColor: "#2f9a6c", fillOpacity: 1 }).addTo(S.map).bindTooltip(`Start · ${clock(pts[0].at)}`);
+    S.map.fitBounds(line.getBounds(), { padding: [50, 50] });
+    const bar = document.createElement("div"); bar.className = "trailbar card dk";
+    bar.innerHTML = `<span style="font-size:20px">🧵</span><div class="grow"><b>${esc(first(m.name))}'s day</b><div class="tiny muted">${clock(pts[0].at)} – ${clock(pts[pts.length - 1].at)} · about ${km.toFixed(1)} km</div></div><button class="btn sm" id="trx">Hide</button>`;
+    $(".mapview").append(bar);
+    $("#trx").onclick = () => { if (S.map) { S.map.removeLayer(line); S.map.removeLayer(dot); } bar.remove(); };
+  }, 300);
+}
+
+/* ---- screen time insights */
+async function insightsSheet(k, limit) {
+  if (!k) return;
+  const d = await go(() => api(`/api/screentime?member=${k.id}&days=14`)); if (!d) return;
+  const days = [];
+  for (let i = 13; i >= 0; i--) { const key = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), row = (d.days || []).find(x => x.day === key); days.push({ key, sec: row ? row.total : 0, apps: row ? row.apps : [] }); }
+  const thisW = days.slice(7).reduce((s, x) => s + x.sec, 0), lastW = days.slice(0, 7).reduce((s, x) => s + x.sec, 0);
+  const change = lastW ? Math.round((thisW - lastW) / lastW * 100) : 0, top = Math.max(1, ...days.map(x => x.sec), limit * 60);
+  const apps = {}; days.forEach(x => x.apps.forEach(a => { apps[a.label] = (apps[a.label] || 0) + a.sec; }));
+  const topApps = Object.entries(apps).sort((a, b) => b[1] - a[1]).slice(0, 6), appMax = Math.max(1, ...topApps.map(a => a[1]));
+  const busiest = days.slice().sort((a, b) => b.sec - a.sec)[0], over = limit ? days.filter(x => x.sec > limit * 60).length : 0;
+  sheet(`<div class="row">${avatar(k)}<div class="grow"><h2>${esc(first(k.name))}'s screen time</h2><div class="muted small">The last two weeks</div></div></div>
+    <div class="stats3"><div class="well"><b>${mins(thisW / 7)}</b><small>a day this week</small></div><div class="well"><b style="color:${change > 0 ? "var(--bad)" : "var(--good)"}">${lastW ? (change > 0 ? "▲ " : "▼ ") + Math.abs(change) + "%" : "—"}</b><small>vs last week</small></div><div class="well"><b>${limit ? over : "—"}</b><small>days over limit</small></div></div>
+    <div class="bars bars14">${days.map((x, i) => `<div title="${x.key}: ${mins(x.sec)}"><i class="${limit && x.sec > limit * 60 ? "over" : ""} ${i < 7 ? "old" : ""}" style="height:${Math.max(3, x.sec / top * 100)}%"></i><span>${new Date(x.key).toLocaleDateString([], { weekday: "narrow" })}</span></div>`).join("")}</div>
+    <div class="tiny muted" style="text-align:center;margin-top:4px">Last week faded · this week solid${busiest && busiest.sec ? ` · busiest: ${new Date(busiest.key).toLocaleDateString([], { weekday: "long" })} (${mins(busiest.sec)})` : ""}</div>
+    <label class="lbl">Top apps</label>${topApps.length ? `<div class="appbars">${topApps.map(([n, sec]) => `<div><span>${esc(n)}</span><i style="width:${sec / appMax * 100}%"></i><b>${mins(sec)}</b></div>`).join("")}</div>` : `<div class="muted small">Nothing counted yet.</div>`}
+    <div class="acts"><button class="btn primary" data-close>Done</button></div>`);
+}
+
+/* ---- month calendar */
+let monthOff = 0;
+function paintMonth(plans, countdowns, bdays) {
+  const box = document.createElement("div"); box.className = "card month"; $("#sub").prepend(box);
+  const draw = () => {
+    const now = new Date(), first0 = new Date(now.getFullYear(), now.getMonth() + monthOff, 1), y = first0.getFullYear(), mo = first0.getMonth();
+    const startDow = (first0.getDay() + 6) % 7, nDays = new Date(y, mo + 1, 0).getDate(), key = d => `${y}-${mo}-${d}`;
+    const marks = {};
+    const add = (t, e, txt) => { const dt = new Date(t * 1000); if (dt.getFullYear() === y && dt.getMonth() === mo) (marks[key(dt.getDate())] = marks[key(dt.getDate())] || []).push([e, txt]); };
+    plans.forEach(p => add(p.start, p.emoji || "📅", `${p.title} · ${clock(p.start)}`)); countdowns.forEach(c => add(c.at, c.emoji || "⏳", c.title));
+    (bdays || []).forEach(({ m, t }) => { const b = new Date(t); b.setFullYear(y); add(b.getTime() / 1000, "🎂", `${first(m.name)}'s birthday`); });
+    let cells = ""; for (let i = 0; i < startDow; i++) cells += `<div></div>`;
+    for (let d = 1; d <= nDays; d++) { const mk = marks[key(d)] || [], today = !monthOff && d === now.getDate(); cells += `<button class="${today ? "today" : ""} ${mk.length ? "has" : ""}" data-d="${d}"><span>${d}</span>${mk.length ? `<em>${mk.slice(0, 2).map(x => esc(x[0])).join("")}</em>` : ""}</button>`; }
+    box.innerHTML = `<div class="row between"><h2>${first0.toLocaleDateString([], { month: "long", year: "numeric" })}</h2><div class="row" style="gap:6px"><button class="icon-btn" id="mprev" aria-label="Previous month">‹</button>${monthOff ? `<button class="btn sm" id="mnow">Today</button>` : ""}<button class="icon-btn" id="mnext" aria-label="Next month">›</button></div></div>
+      <div class="mgrid mhead">${DAYS.map(x => `<div>${x[0]}</div>`).join("")}</div><div class="mgrid">${cells}</div><div id="mday"></div>`;
+    $("#mprev", box).onclick = () => { monthOff--; draw(); }; $("#mnext", box).onclick = () => { monthOff++; draw(); }; const n = $("#mnow", box); if (n) n.onclick = () => { monthOff = 0; draw(); };
+    $$("[data-d]", box).forEach(b => b.onclick = () => {
+      $$("[data-d]", box).forEach(x => x.classList.toggle("sel", x === b));
+      const d = +b.dataset.d, mk = marks[key(d)] || [], when = new Date(y, mo, d);
+      $("#mday", box).innerHTML = `<div class="well" style="margin-top:12px"><div class="row between"><b>${when.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</b><button class="btn sm" id="madd">+ Plan</button></div>${mk.map(x => `<div class="small" style="margin-top:8px">${esc(x[0])} ${esc(x[1])}</div>`).join("") || `<div class="small muted" style="margin-top:6px">Nothing planned.</div>`}</div>`;
+      $("#madd", box).onclick = () => { dateSheet("New plan", "Grandma's dinner", async (title, ts, emoji) => api("/api/plans", "POST", { title, start: ts, emoji }), subCalendar); const dd = $("#dd"); if (dd) dd.value = `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; };
+    });
+  };
+  draw();
+}
+
+/* ---- album slideshow */
+function slideshow(photos) {
+  if (!photos.length) return;
+  let i = 0, timer = 0, playing = true;
+  const el = document.createElement("div"); el.className = "slides"; el.tabIndex = -1;
+  el.innerHTML = `<img class="s-img a" alt=""><img class="s-img b" alt=""><div class="s-cap"><b id="scap"></b><small id="sby"></small></div>
+    <button class="s-x" aria-label="Close">✕</button><button class="s-nav l" aria-label="Previous">‹</button><button class="s-nav r" aria-label="Next">›</button><button class="s-play" id="splay" aria-label="Pause">❚❚</button><div class="s-dots" id="sdots"></div>`;
+  document.body.append(el); el.focus();
+  const imgs = [$(".s-img.a", el), $(".s-img.b", el)]; let front = 0;
+  const showI = async () => {
+    const p = photos[i], back = imgs[1 - front];
+    await authImg(p.url, back); back.classList.add("on"); imgs[front].classList.remove("on"); front = 1 - front;
+    $("#scap", el).textContent = p.caption || ""; $("#sby", el).textContent = `${p.name ? p.name + " · " : ""}${new Date(p.at * 1000).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" })}`;
+    $("#sdots", el).innerHTML = photos.length <= 30 ? photos.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("") : `${i + 1} / ${photos.length}`;
+  };
+  const next = d => { i = (i + d + photos.length) % photos.length; showI(); };
+  const tick = () => { clearInterval(timer); if (playing) timer = setInterval(() => { if (!document.body.contains(el)) return clearInterval(timer); next(1); }, 4200); };
+  $(".s-x", el).onclick = () => { clearInterval(timer); el.remove(); };
+  $(".s-nav.l", el).onclick = () => { next(-1); tick(); }; $(".s-nav.r", el).onclick = () => { next(1); tick(); };
+  $("#splay", el).onclick = () => { playing = !playing; $("#splay", el).textContent = playing ? "❚❚" : "▶"; tick(); };
+  el.addEventListener("keydown", e => { if (e.key === "ArrowRight") { next(1); tick(); } if (e.key === "ArrowLeft") { next(-1); tick(); } });
+  let sx = 0; el.addEventListener("touchstart", e => { sx = e.touches[0].clientX; }, { passive: true }); el.addEventListener("touchend", e => { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) { next(dx < 0 ? 1 : -1); tick(); } });
+  showI(); tick();
+}
+
+/* ---- family challenges */
+async function subChallenges() {
+  const d = await api("/api/opal/challenges").catch(() => ({ challenges: [] })), list = d.challenges || [];
+  if (!$("#sub")) return;
+  const card = c => {
+    const days = []; const s0 = new Date(c.start + "T12:00:00"); for (let i = 0; i < c.days; i++) days.push(new Date(s0.getTime() + i * 864e5).toISOString().slice(0, 10));
+    const mineToday = (c.checks[S.me.id] || []).includes(c.today);
+    return `<div class="card chal ${c.done ? "over" : ""}"><div class="row"><div class="chal-ic">${esc(c.emoji)}</div><div class="grow"><h3>${esc(c.title)}</h3><div class="tiny muted">${c.days} days · ${c.done ? "finished" : c.active ? `day ${Math.min(c.days, days.indexOf(c.today) + 1)} of ${c.days}` : "starts " + new Date(c.start + "T12:00:00").toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}${c.points ? ` · ${c.points} pts for kids who finish` : ""}</div></div>
+        ${c.active ? `<button class="btn ${mineToday ? "" : "primary"} sm" data-chk="${c.id}">${mineToday ? "✓ Done today" : "Mark today done"}</button>` : ""}${c.created_by === S.me.id || meIs("parent") ? `<button class="icon-btn" style="width:32px;height:32px" data-delch="${c.id}" aria-label="Remove">✕</button>` : ""}</div>
+      <div class="chal-rows">${S.members.map(m => { const got = c.checks[m.id] || []; return `<div class="chal-row"><span class="who">${esc(m.emoji)} ${esc(first(m.name))}</span><div class="dots">${days.map(x => `<i class="${got.includes(x) ? "on" : x === c.today ? "now" : x < c.today ? "miss" : ""}"></i>`).join("")}</div><b>${got.length}/${c.days}</b></div>`; }).join("")}</div></div>`;
+  };
+  const act = list.filter(c => !c.done), old = list.filter(c => c.done);
+  $("#sub").innerHTML = `<div class="card dk report-hero" style="margin-bottom:14px"><div class="row"><div style="font-size:28px">🏁</div><div class="grow"><h2>Family challenges</h2><div class="muted small">Daily goals you do together. Tick each day and watch the dots fill up.</div></div><button class="btn primary" id="addch">+ New</button></div></div>
+    <div class="list">${act.map(card).join("") || `<div class="card empty small">No challenge running. Start one, or pick an idea below.</div>`}</div>
+    <div class="sec-h"><h2>Ideas</h2></div><div class="row wrap" style="gap:8px">${[["📚", "Read 20 minutes", 7], ["🚶", "10,000 steps", 7], ["📵", "No phones at dinner", 14], ["💧", "Drink 6 glasses of water", 7], ["🛏️", "Make your bed", 14], ["🙏", "Say one kind thing", 7]].map(([e, t, n]) => `<button class="chip" data-idea="${e}|${t}|${n}">${e} ${t}</button>`).join("")}</div>
+    ${old.length ? `<div class="sec-h"><h2>Finished</h2></div><div class="list">${old.map(card).join("")}</div>` : ""}`;
+  $("#addch").onclick = () => challengeSheet();
+  $$("[data-idea]").forEach(b => b.onclick = () => { const [e, t, n] = b.dataset.idea.split("|"); challengeSheet({ emoji: e, title: t, days: +n }); });
+  $$("[data-chk]").forEach(b => b.onclick = async () => { const r = await go(() => api(`/api/opal/challenges/${b.dataset.chk}/check`, "POST")); if (r && r.checked) { rain("⭐", 14); const c = list.find(x => x.id === +b.dataset.chk); if (c && r.count === c.days) { rain("🏆", 30); toast("You finished the challenge! 🏆"); } } subChallenges(); });
+  $$("[data-delch]").forEach(b => b.onclick = async () => { if (await ask("Remove this challenge?", "Everyone's progress on it goes too.", "Remove")) { await go(() => api(`/api/opal/challenges/${b.dataset.delch}`, "DELETE")); subChallenges(); } });
+}
+function challengeSheet(idea = {}) {
+  sheet(`<h2>New family challenge</h2><label class="lbl">What</label><input class="field" id="cht" maxlength="80" placeholder="Read 20 minutes" value="${esc(idea.title || "")}">
+    <label class="lbl">Emoji</label><div class="row wrap" id="che">${["🏁", "📚", "🚶", "📵", "💧", "🛏️", "🥦", "🙏", "🎹", "⚽"].map(x => `<button class="chip ${x === (idea.emoji || "🏁") ? "on" : ""}" data-e="${x}">${x}</button>`).join("")}</div>
+    <label class="lbl">How many days</label><div class="seg" id="chd">${[3, 7, 14, 30].map(n => `<button data-n="${n}" class="${n === (idea.days || 7) ? "on" : ""}">${n} days</button>`).join("")}</div>
+    ${meIs("parent") ? `<label class="lbl">Points for kids who finish</label><div class="seg" id="chp">${[0, 10, 25, 50].map(n => `<button data-n="${n}" class="${n === 10 ? "on" : ""}">${n || "None"}</button>`).join("")}</div>` : ""}
+    <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="chgo">Start it</button></div>`, (sc, close) => {
+    let emoji = idea.emoji || "🏁", days = idea.days || 7, points = 10;
+    pickRow(sc, "#che", b => emoji = b.dataset.e); pickRow(sc, "#chd", b => days = +b.dataset.n); pickRow(sc, "#chp", b => points = +b.dataset.n);
+    $("#chgo", sc).onclick = async () => { if (await go(() => api("/api/opal/challenges", "POST", { title: $("#cht", sc).value, emoji, days, points }), "Challenge started 🏁")) { close(); if (S.view === "family") subChallenges(); } };
+  });
+}
+
+/* ---- Medical ID */
+const MED = [["blood", "Blood type", "O+"], ["allergies", "Allergies", "Peanuts, penicillin…"], ["conditions", "Conditions", "Asthma…"], ["medicines", "Medicines", "Inhaler, twice a day…"], ["doctor", "Doctor", "Dr. Name"], ["doctor_phone", "Doctor's phone", ""], ["contact", "Emergency contact", "Grandma"], ["contact_phone", "Their phone", ""], ["notes", "Anything else", ""]];
+async function subMedical() {
+  const d = await api("/api/opal/medical").catch(() => ({ people: [] })); S.med = d.people || [];
+  if (!$("#sub")) return;
+  const can = m => m.id === S.me.id || (meIs("parent") && m.role === "child");
+  $("#sub").innerHTML = `<div class="card dk report-hero" style="margin-bottom:14px"><div class="row"><div style="font-size:28px">🩺</div><div class="grow"><h2>Medical ID</h2><div class="muted small">What a helper needs to know in an emergency. Everyone in the family can see it, and it shows up with every SOS.</div></div></div></div>
+    <div class="medgrid">${S.members.map(m => { const x = (S.med.find(p => p.member === m.id) || { data: {} }).data, any = MED.some(([k]) => x[k]);
+      return `<div class="card med"><div class="row">${avatar(m, "sm")}<div class="grow"><h3>${esc(m.name)}</h3><div class="tiny muted">${any ? "Medical ID" : "Not filled in yet"}</div></div>${x.blood ? `<span class="blood">${esc(x.blood)}</span>` : ""}${can(m) ? `<button class="btn sm" data-med="${m.id}">${any ? "Edit" : "Fill in"}</button>` : ""}</div>
+        ${any ? `<div class="medrows">${MED.slice(1).filter(([k]) => x[k]).map(([k, l]) => `<div><span>${l}</span><b>${/phone/.test(k) ? `<a href="tel:${esc(x[k])}">${esc(x[k])}</a>` : esc(x[k])}</b></div>`).join("")}</div>` : ""}</div>`; }).join("")}</div>`;
+  hydrate($("#sub"));
+  $$("[data-med]").forEach(b => b.onclick = () => {
+    const m = byId(+b.dataset.med), x = (S.med.find(p => p.member === m.id) || { data: {} }).data;
+    sheet(`<h2>🩺 ${esc(first(m.name))}'s Medical ID</h2><div class="medform">${MED.map(([k, l, ph]) => `<div class="${k === "notes" ? "wide" : ""}"><label class="lbl">${l}</label><input class="field" data-k="${k}" value="${esc(x[k] || "")}" placeholder="${esc(ph)}" ${/phone/.test(k) ? 'type="tel"' : ""}></div>`).join("")}</div>
+      <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="medok">Save</button></div>`, (sc, close) => {
+      $("#medok", sc).onclick = async () => { const body = { member: m.id }; $$("[data-k]", sc).forEach(i => body[i.dataset.k] = i.value); if (await go(() => api("/api/opal/medical", "POST", body), "Medical ID saved")) { close(); subMedical(); } };
+    });
+  });
+}
+
+/* ---- kid home: jobs, points, screen time and the challenge at a glance */
+async function paintKidHome() {
+  const me = S.me;
+  const [chores, rewards, rules, ch] = await Promise.all([api("/api/chores").catch(() => ({ chores: [] })), api("/api/rewards").catch(() => ({})), api("/api/rules").catch(() => ({})), api("/api/opal/challenges").catch(() => ({ challenges: [] }))]);
+  const el = $("#kidhome"); if (!el) return;
+  const pts = (rewards.mine && rewards.mine.balance) || (rewards.balance || {})[me.id] || (chores.points || {})[me.id] || 0;
+  const jobs = (chores.chores || []).filter(c => c.status === "open" && (!c.to || c.to === me.id));
+  const lim = (rules.limits || {})[me.id] || 0, today = me.screen ? me.screen.today : 0, pct = lim ? Math.min(100, today / (lim * 60) * 100) : 0;
+  const c = (ch.challenges || []).find(x => x.active), doneToday = c && (c.checks[me.id] || []).includes(c.today);
+  const next = (rewards.rewards || []).filter(r => r.cost > pts).sort((a, b) => a.cost - b.cost)[0];
+  el.innerHTML = `<div class="kh"><div class="kh-pts"><b>${pts}</b><small>points</small>${next ? `<div class="kh-next">${next.cost - pts} more for ${esc(next.emoji || "🎁")} ${esc(next.title)}</div>` : ""}</div>
+      <div class="kh-ring"><div class="ring sm" style="--p:${pct};--c:${pct >= 100 ? "var(--bad)" : "var(--accent)"}"><span>${mins(today)}<small>${lim ? "of " + mins(lim * 60) : "today"}</small></span></div></div>
+      <div class="kh-jobs"><b>${jobs.length ? `${jobs.length} job${jobs.length === 1 ? "" : "s"} to do` : "No jobs right now 🎉"}</b>${jobs.slice(0, 3).map(j => `<div class="small">${esc(j.emoji || "🧹")} ${esc(j.title)} <span class="accent">+${j.points}</span></div>`).join("")}<button class="btn sm" id="khme" style="margin-top:8px">Open Me</button></div></div>
+    ${c ? `<div class="kh-ch"><span style="font-size:22px">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.title)}</b><div class="tiny muted">${(c.checks[me.id] || []).length} of ${c.days} days</div></div><button class="btn ${doneToday ? "" : "primary"} sm" id="khch">${doneToday ? "✓ Done today" : "Mark today done"}</button></div>` : ""}`;
+  $("#khme").onclick = () => show("me");
+  const b = $("#khch"); if (b) b.onclick = async () => { const r = await go(() => api(`/api/opal/challenges/${c.id}/check`, "POST")); if (r && r.checked) rain("⭐", 14); paintKidHome(); };
+}
+
+/* ---- the SOS screen also shows the Medical ID */
+async function sosMedical(el, who) {
+  if (!who || !who.id) return;
+  const d = await api("/api/opal/medical").catch(() => null); if (!d || !document.body.contains(el)) return;
+  const x = ((d.people || []).find(p => p.member === who.id) || { data: {} }).data;
+  const bits = [x.blood && "🩸 " + x.blood, x.allergies && "⚠️ " + x.allergies, x.conditions, x.medicines && "💊 " + x.medicines, x.contact_phone && "📞 " + (x.contact || "Contact") + " " + x.contact_phone].filter(Boolean);
+  if (bits.length) $(".sosx-where", el).insertAdjacentHTML("afterend", `<div class="sosx-med">${bits.map(b => `<span>${esc(b)}</span>`).join("")}</div>`);
+}
+
 async function start() {
   if (!S.token) return welcome(new URLSearchParams(location.search).get("join") ? "join" : "start");
   try { await refresh(); } catch (e) { if (!S.token) return; $("#root").innerHTML = `<div class="gate dk"><div class="in"><div class="gem-lg" style="margin:0 auto">${I.orb}</div><h1 style="font-size:32px">Opal can't reach the server</h1><p class="muted">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">Try again</button></div></div>`; return; }
   if (store("opal_gate") === "1" && !installed()) return gate();
+  androidSave(S.token);
   shell(); show(S.view); checkSOS();
   if (!window.OPAL_SHOT) { whatsNew(); setTimeout(() => checkUpdate(), 4000); setInterval(() => checkUpdate(), 30 * 60e3); }
   if (window.OPAL_SOS_TEST) { const k = S.members.find(m => m.id !== S.me.id) || S.me; setTimeout(() => sosOverlay({ from: k.id, name: k.name, emoji: k.emoji, lat: k.location && k.location.lat, lng: k.location && k.location.lng, test: 1 }), 300); }

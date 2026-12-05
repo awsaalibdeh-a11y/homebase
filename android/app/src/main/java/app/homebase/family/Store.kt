@@ -8,7 +8,7 @@ class Store(context: Context) {
     private val p: SharedPreferences = context.applicationContext.getSharedPreferences("homebase", Context.MODE_PRIVATE)
 
     var server: String
-        get() = p.getString("server", null) ?: BuildConfig.DEFAULT_SERVER
+        get() = (p.getString("server", null) ?: BuildConfig.DEFAULT_SERVER).let { if (it.contains("homebase-family.onrender.com")) BuildConfig.DEFAULT_SERVER else it }      // Opal moved to Railway
         set(v) = p.edit().putString("server", v.trim().trimEnd('/')).apply()
     var token: String
         get() = p.getString("token", "") ?: ""

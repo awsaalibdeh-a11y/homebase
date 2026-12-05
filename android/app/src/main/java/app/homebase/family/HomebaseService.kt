@@ -227,10 +227,10 @@ class HomebaseService : Service() {
                 if (m.from != app.store.myId && m.kind != "system" && !viewing) {
                     val name = p.str("name")
                     val (title, body) = when (m.kind) {
-                        "sos" -> "🚨 $name needs help" to m.body.ifBlank { "Open Mellow to see where they are." }
+                        "sos" -> "🚨 $name needs help" to m.body.ifBlank { "Open Opal to see where they are." }
                         "checkin" -> "✓ $name checked in" to m.body
                         "late" -> "⏰ $name" to m.body
-                        "pickup" -> "🚗 $name needs a pickup" to m.body.ifBlank { "Open Mellow to see where they are." }
+                        "pickup" -> "🚗 $name needs a pickup" to m.body.ifBlank { "Open Opal to see where they are." }
                         "heart" -> "❤️ $name" to "is thinking of you"
                         "gif" -> name to "🎞️ sent a GIF"
                         "image" -> name to "📷 sent a photo"
@@ -301,7 +301,7 @@ class HomebaseService : Service() {
                 app.state.refreshFamily()
                 if (p.str("text").isNotBlank()) Notifications.post(this, Notifications.CH_ALERTS, "\uD83D\uDCE2 ${p.str("name")}", p.str("text"))
             }
-            "risk_alert" -> Notifications.post(this, Notifications.CH_ALERTS, "⚠️ Safety alert for ${p.str("name")}", "A message looked like ${p.str("what")}. Open Mellow to see it.", "safety")
+            "risk_alert" -> Notifications.post(this, Notifications.CH_ALERTS, "⚠️ Safety alert for ${p.str("name")}", "A message looked like ${p.str("what")}. Open Opal to see it.", "safety")
             "zone_request" -> { app.state.refreshFamily(); Notifications.post(this, Notifications.CH_MESSAGES, "📍 ${p.str("name")} asks for a zone", p.str("place"), "places") }
             "zone_ok" -> { app.state.refreshFamily(); Notifications.post(this, Notifications.CH_MESSAGES, if (p.flag("approved")) "📍 ${p.str("place")} is a zone now" else "${p.str("name")} said not now", p.str("place"), "places") }
             "offline" -> Notifications.post(this, Notifications.CH_ALERTS, "📵 ${p.str("name")}'s phone went offline", "Not heard from for ${p.int("minutes")} minutes" + (if (p.int("battery") >= 0) " (battery was ${p.int("battery")}%)" else ""), "map")
@@ -330,11 +330,11 @@ class HomebaseService : Service() {
             }
             "group_request" -> {
                 app.state.refreshGroups()
-                Notifications.post(this, Notifications.CH_ALERTS, "👥 ${p.str("name")} wants to join ${p.str("group")}", "Open Mellow to say yes or not now.", "groups")
+                Notifications.post(this, Notifications.CH_ALERTS, "👥 ${p.str("name")} wants to join ${p.str("group")}", "Open Opal to say yes or not now.", "groups")
             }
             "group_flag" -> {
                 app.state.refreshGroups()
-                Notifications.post(this, Notifications.CH_ALERTS, "⚠️ ${p.str("name")}'s message was censored", "In ${p.str("group")}. Open Mellow to read it.", "group:${p.int("gid")}")
+                Notifications.post(this, Notifications.CH_ALERTS, "⚠️ ${p.str("name")}'s message was censored", "In ${p.str("group")}. Open Opal to read it.", "group:${p.int("gid")}")
             }
             "gmessage" -> {
                 app.state.refreshGroups()
