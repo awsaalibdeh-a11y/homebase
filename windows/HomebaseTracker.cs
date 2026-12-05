@@ -189,7 +189,7 @@ static class Native
 
 class App : ApplicationContext
 {
-    public const int Build = 25;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
+    public const int Build = 27;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
     const string DefaultServer = "https://homebase-family.onrender.com";
     const int ActiveSeconds = 150;
     static readonly string Dir = Environment.GetEnvironmentVariable("HB_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Homebase");
@@ -566,6 +566,11 @@ class App : ApplicationContext
         int st; string txt = Http("GET", "/api/windows/version", null, out st); if (st != 200) return;
         var d = Json.Deserialize<Dictionary<string, object>>(txt);
         if (!d.ContainsKey("build") || Convert.ToInt32(d["build"]) <= Build) return;
+        // never loop: if the server's file is the very file we are running, or we already took this build in the last 6 hours, stay put
+        try { long mine = new FileInfo(System.Windows.Forms.Application.ExecutablePath).Length; if (d.ContainsKey("size") && Convert.ToInt64(d["size"]) == mine) return; } catch { }
+        string mark = Path.Combine(Dir, "lastupdate.txt");
+        try { if (File.Exists(mark)) { string[] m = File.ReadAllText(mark).Split('|'); if (m.Length == 2 && m[0] == Convert.ToString(d["build"]) && (DateTime.UtcNow - new DateTime(long.Parse(m[1]), DateTimeKind.Utc)).TotalHours < 6) return; } } catch { }
+        try { File.WriteAllText(mark, Convert.ToString(d["build"]) + "|" + DateTime.UtcNow.Ticks); } catch { }
         string tmp = Path.Combine(Dir, "update.exe");
         HttpWebRequest r = (HttpWebRequest)WebRequest.Create(server + "/download/windows"); r.Timeout = 60000; r.UserAgent = "HomebaseTracker/" + Build;
         using (HttpWebResponse x = (HttpWebResponse)r.GetResponse()) using (Stream src = x.GetResponseStream()) using (FileStream dst = File.Create(tmp)) src.CopyTo(dst);
