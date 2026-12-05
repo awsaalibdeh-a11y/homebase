@@ -409,6 +409,8 @@ def leave():
         db.run(delete(t).where(t.c.member_id == m["id"]))
     db.run(delete(db.events).where(db.events.c.member_id == m["id"]))
     db.run(delete(db.members).where(db.members.c.id == m["id"]))
+    if getattr(sys.modules[__name__], "opal_forget", None):
+        opal_forget(m["id"])                                           # profile, Medical ID, challenge ticks
     left = family_members(m["family_id"])
     if not any(x["role"] == "parent" for x in left):
         for x in left:
@@ -2000,7 +2002,7 @@ def add_plan():
     fid = g.m["family_id"]
     if len(db.many(select(db.plans.c.id).where(db.plans.c.created_by == g.m["id"], db.plans.c.created > now - 3600))) >= 20:
         return err("Slow down a little.", 429)
-    db.run(delete(db.plans).where(db.plans.c.family_id == fid, db.plans.c.start < now - 60 * 86400))
+    db.run(delete(db.plans).where(db.plans.c.family_id == fid, db.plans.c.start < now - 400 * 86400))     # a year of history (repeating plans start in the past)
     pid = db.run(insert(db.plans).values(family_id=fid, title=title, emoji=clean(d.get("emoji"), 8) or "📅", start=start, note=clean(d.get("note"), 120), created_by=g.m["id"],
                                          created=now, rsvp=json.dumps({str(g.m["id"]): "in"}), reminded=False))
     push_family(fid, "plan", {"id": pid, "new": True, "name": g.m["name"], "title": title, "emoji": clean(d.get("emoji"), 8) or "📅", "start": start}, skip=g.m["id"])

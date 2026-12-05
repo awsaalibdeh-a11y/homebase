@@ -53,7 +53,13 @@ def register(core):
         Column("days", Integer), Column("points", Integer, default=0), Column("start", String(10)), Column("created_by", Integer), Column("created", Float), extend_existing=True)
     checks = Table("opal_challenge_checks", db.meta,
         Column("id", Integer, primary_key=True), Column("challenge_id", Integer, index=True), Column("member_id", Integer), Column("day", String(10)), Column("at", Float), extend_existing=True)
-    db.meta.create_all(db.engine, tables=[routines, reminders, reports, logins, answers, medical, challenges, checks])
+    plan_extra = Table("opal_plan_extra", db.meta,                 # 8.1 calendar: what a plan in app.py's plans table doesn't know
+        Column("plan_id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("end", Float, default=0), Column("all_day", Integer, default=0),
+        Column("location", String(120), default=""), Column("who", Text, default="[]"), Column("repeat", String(10), default=""), Column("until", Float, default=0),
+        Column("category", String(16), default=""), Column("remind", Integer, default=0), Column("skips", Text, default="[]"), extend_existing=True)
+    profiles = Table("opal_profiles", db.meta,                     # 8.1 parent info: full name, date of birth, ID number, school, sizes. Never card numbers.
+        Column("member_id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("data", Text), Column("updated", Float), Column("updated_by", Integer), extend_existing=True)
+    db.meta.create_all(db.engine, tables=[routines, reminders, reports, logins, answers, medical, challenges, checks, plan_extra, profiles])
 
     def members(fid):
         return core.family_members(fid)
@@ -682,9 +688,294 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
         core.push_family(g.m["family_id"], "challenge", {"id": cid}, skip=g.m["id"])
         return jsonify(ok=True, checked=True, count=mine)
 
+    # ------------------------------------------------------------ 8.1: the calendar
+    REPEATS = ("", "daily", "weekly", "biweekly", "monthly", "yearly", "weekdays")
+    CATS = ("", "family", "school", "sport", "health", "work", "fun", "chores", "travel")
+
+    def extra_of(pid):
+        return db.one(select(plan_extra).where(plan_extra.c.plan_id == pid))
+
+    def plan_out(r, x, start=None):
+        rs = {}
+        try:
+            rs = {str(k): v for k, v in json.loads(r["rsvp"] or "{}").items() if v in ("in", "out")}
+        except (ValueError, TypeError):
+            pass
+        st = start if start is not None else r["start"]
+        dur = (x["end"] - r["start"]) if x and x["end"] and x["end"] > r["start"] else 0
+        return {"id": r["id"], "title": r["title"], "emoji": r["emoji"], "start": st, "end": st + dur if dur else 0, "base": r["start"], "note": r["note"] or "", "by": r["created_by"],
+                "all_day": bool(x and x["all_day"]), "location": (x["location"] if x else "") or "", "who": json.loads(x["who"] or "[]") if x else [],
+                "repeat": (x["repeat"] if x else "") or "", "until": (x["until"] if x else 0) or 0, "category": (x["category"] if x else "") or "", "remind": (x["remind"] if x else 0) or 0,
+                "in": [int(k) for k, v in rs.items() if v == "in" and k.isdigit()], "out": [int(k) for k, v in rs.items() if v == "out" and k.isdigit()], "mine": rs.get(str(g.m["id"])),
+                "lat": r.get("lat"), "lng": r.get("lng"), "via": r.get("via") or ""}
+
+    def occurrences(start, rule, until, a, b, skips, tz):
+        """Every start of a repeating plan inside [a, b), in the family's local time so 18:00 stays 18:00 across months."""
+        out, n = [], 0
+        loc = datetime.datetime.utcfromtimestamp(start - tz * 60)
+        while n < 800:
+            if rule == "daily":
+                d = loc + datetime.timedelta(days=n)
+            elif rule in ("weekly", "biweekly"):
+                d = loc + datetime.timedelta(weeks=n * (2 if rule == "biweekly" else 1))
+            elif rule == "weekdays":
+                d = loc + datetime.timedelta(days=n)
+                if d.weekday() > 4:
+                    n += 1; continue
+            elif rule == "monthly":
+                m = loc.month - 1 + n; y = loc.year + m // 12; m = m % 12 + 1
+                try:
+                    d = loc.replace(year=y, month=m)
+                except ValueError:                                   # the 31st in a short month: that month has none
+                    n += 1; continue
+            elif rule == "yearly":
+                try:
+                    d = loc.replace(year=loc.year + n)
+                except ValueError:
+                    n += 1; continue
+            else:
+                break
+            ts = (d - datetime.datetime(1970, 1, 1)).total_seconds() + tz * 60
+            if ts >= b or (until and ts > until):
+                break
+            if ts >= a and round(ts) not in skips:
+                out.append(ts)
+            n += 1
+        return out
+
+    @app.get("/api/opal/calendar")
+    @need
+    def opal_calendar():
+        try:
+            a, b = float(request.args["from"]), float(request.args["to"])
+        except (KeyError, ValueError):
+            return err("Pick a range.")
+        if not 0 < b - a <= 100 * 86400:
+            return err("Pick up to three months at a time.")
+        fid, q = g.m["family_id"], db.plans.c
+        tz = int(request.args.get("tz") or g.m.get("tz_offset") or 0)
+        extras = {x["plan_id"]: x for x in db.many(select(plan_extra).where(plan_extra.c.family_id == fid))}
+        rows = db.many(select(db.plans).where(q.family_id == fid, q.start < b, q.start >= a - 1 * 86400).order_by(q.start).limit(500))
+        rep_ids = [pid for pid, x in extras.items() if x["repeat"]]
+        if rep_ids:
+            rows += db.many(select(db.plans).where(q.family_id == fid, q.id.in_(rep_ids), q.start < a - 1 * 86400))
+        events = []
+        for r in rows:
+            x = extras.get(r["id"])
+            if x and x["repeat"] in REPEATS[1:]:
+                skips = {round(v) for v in json.loads(x["skips"] or "[]")}
+                for ts in occurrences(r["start"], x["repeat"], x["until"], a, b, skips, tz):
+                    events.append(plan_out(r, x, ts))
+            else:
+                end = (x["end"] if x and x["end"] else r["start"])
+                if end >= a and r["start"] < b:
+                    events.append(plan_out(r, x))
+        events.sort(key=lambda e: e["start"])
+        return jsonify(events=events[:1000], tz=tz)
+
+    def plan_fields(b, now):
+        title = clean(b.get("title"), 60)
+        if not title:
+            return None, "Give it a name first."
+        try:
+            start = float(b.get("start"))
+            end = float(b.get("end") or 0)
+        except (TypeError, ValueError):
+            return None, "Pick a day and a time."
+        if not (now - 400 * 86400 <= start <= now + 3 * 365 * 86400):
+            return None, "That day is too far away."
+        if end and (end < start or end - start > 31 * 86400):
+            return None, "The end has to be after the start (and within a month)."
+        ids = {m["id"] for m in members(g.m["family_id"])}
+        who = [int(i) for i in (b.get("who") or []) if str(i).isdigit() and int(i) in ids][:20]
+        rpt = b.get("repeat") if b.get("repeat") in REPEATS else ""
+        try:
+            until = float(b.get("until") or 0)
+        except (TypeError, ValueError):
+            until = 0
+        remind = int(b["remind"]) if str(b.get("remind", "")).isdigit() and int(b["remind"]) <= 7 * 1440 else 0
+        return {"title": title, "emoji": clean(b.get("emoji"), 8) or "📅", "start": start, "note": clean(b.get("note"), 120),
+                "x": {"end": end, "all_day": 1 if b.get("all_day") else 0, "location": clean(b.get("location"), 120), "who": json.dumps(who), "repeat": rpt,
+                      "until": until if rpt else 0, "category": b.get("category") if b.get("category") in CATS else "", "remind": remind}}, ""
+
+    def set_reminders(pid, f):
+        if not f["x"]["remind"]:
+            return
+        at = f["start"] - f["x"]["remind"] * 60
+        if at < time.time():
+            return
+        for mid in (json.loads(f["x"]["who"]) or [g.m["id"]]):
+            if g.m["role"] == "parent" or mid == g.m["id"]:
+                add_reminder(g.m, mid, f"{f['emoji']} {f['title']}", at)
+
+    def clashes(f, skip_id=0):
+        """Plans for the same people that overlap this one: a heads-up, never a block."""
+        who = set(json.loads(f["x"]["who"]))
+        if not who or f["x"]["all_day"]:
+            return []
+        s0, e0 = f["start"], f["x"]["end"] or f["start"] + 3600
+        q = db.plans.c
+        out = []
+        for r in db.many(select(db.plans).where(q.family_id == g.m["family_id"], q.start < e0, q.start > s0 - 86400, q.id != skip_id)):
+            x = extra_of(r["id"])
+            if not x or x["all_day"]:
+                continue
+            e1 = x["end"] or r["start"] + 3600
+            both = who & set(json.loads(x["who"] or "[]"))
+            if r["start"] < e0 and e1 > s0 and both:
+                out.append({"id": r["id"], "title": r["title"], "start": r["start"], "who": sorted(both)})
+        return out[:5]
+
+    @app.post("/api/opal/plans")
+    @need
+    def opal_add_plan():
+        now = time.time()
+        f, e = plan_fields(request.get_json(silent=True) or {}, now)
+        if e:
+            return err(e)
+        if core.limited(f"plan:{g.m['id']}", 40):
+            return err("Slow down a little.", 429)
+        fid = g.m["family_id"]
+        pid = db.run(insert(db.plans).values(family_id=fid, title=f["title"], emoji=f["emoji"], start=f["start"], note=f["note"], created_by=g.m["id"], created=now,
+                                             rsvp=json.dumps({str(g.m["id"]): "in"}), reminded=f["start"] < now + 1800))
+        db.run(insert(plan_extra).values(plan_id=pid, family_id=fid, skips="[]", **f["x"]))
+        set_reminders(pid, f)
+        core.push_family(fid, "plan", {"id": pid, "new": True, "name": g.m["name"], "title": f["title"], "emoji": f["emoji"], "start": f["start"]}, skip=g.m["id"])
+        return jsonify(id=pid, clashes=clashes(f, pid))
+
+    @app.post("/api/opal/plans/<int:pid>")
+    @need
+    def opal_edit_plan(pid):
+        r = db.one(select(db.plans).where(db.plans.c.id == pid, db.plans.c.family_id == g.m["family_id"]))
+        if not r:
+            return err("Not found.", 404)
+        if r["created_by"] != g.m["id"] and g.m["role"] != "parent":
+            return err("Only who made it, or a parent, can change it.", 403)
+        b = request.get_json(silent=True) or {}
+        x = extra_of(pid)
+        if b.get("skip"):                                                # "just this one": drop one date of a repeating plan
+            if not x or not x["repeat"]:
+                return err("That plan doesn't repeat.")
+            sk = json.loads(x["skips"] or "[]") + [round(float(b["skip"]))]
+            db.run(update(plan_extra).where(plan_extra.c.plan_id == pid).values(skips=json.dumps(sk[-200:])))
+            core.push_family(g.m["family_id"], "plan", {"id": pid}, skip=g.m["id"])
+            return jsonify(ok=True)
+        f, e = plan_fields(b, time.time())
+        if e:
+            return err(e)
+        db.run(update(db.plans).where(db.plans.c.id == pid).values(title=f["title"], emoji=f["emoji"], start=f["start"], note=f["note"], reminded=f["start"] < time.time() + 1800))
+        if x:
+            db.run(update(plan_extra).where(plan_extra.c.plan_id == pid).values(**f["x"]))
+        else:
+            db.run(insert(plan_extra).values(plan_id=pid, family_id=g.m["family_id"], skips="[]", **f["x"]))
+        set_reminders(pid, f)
+        core.push_family(g.m["family_id"], "plan", {"id": pid}, skip=g.m["id"])
+        return jsonify(ok=True, clashes=clashes(f, pid))
+
+    @app.delete("/api/opal/plans/<int:pid>")
+    @need
+    def opal_drop_plan(pid):
+        r = db.one(select(db.plans).where(db.plans.c.id == pid, db.plans.c.family_id == g.m["family_id"]))
+        if not r or not (r["created_by"] == g.m["id"] or g.m["role"] == "parent"):
+            return err("Not found.", 404)
+        db.run(delete(db.plans).where(db.plans.c.id == pid)); db.run(delete(plan_extra).where(plan_extra.c.plan_id == pid))
+        core.push_family(g.m["family_id"], "plan", {"id": pid, "removed": True}, skip=g.m["id"])
+        return jsonify(ok=True)
+
+    # ------------------------------------------------------------ 8.1: profiles a parent keeps (and a privacy promise: no card numbers, ever)
+    PROFILE = {"full_name": 80, "dob": 10, "id_number": 30, "id_type": 30, "school": 80, "grade": 20, "teacher": 60, "phone": 30, "address": 160,
+               "shoe": 10, "clothes": 20, "height": 10, "weight": 10, "allergy_food": 120, "likes": 160, "notes": 300}
+
+    def looks_like_card(text):
+        digits = re.sub(r"[\s-]", "", text or "")
+        for run in re.findall(r"\d{13,19}", digits):
+            tot, alt = 0, False
+            for ch in reversed(run):
+                d = int(ch) * (2 if alt else 1)
+                tot += d - 9 if d > 9 else d
+                alt = not alt
+            if tot % 10 == 0:
+                return True
+        return False
+
+    def mask(v):
+        v = v or ""
+        return ("•" * max(0, len(v) - 4) + v[-4:]) if len(v) > 4 else ("•" * len(v))
+
+    def may_see(target):
+        return g.m["role"] == "parent" or target["id"] == g.m["id"]
+
+    def may_edit(target):
+        return target["id"] == g.m["id"] or (g.m["role"] == "parent" and target["role"] == "child")
+
+    @app.get("/api/opal/profiles")
+    @need
+    def get_profiles():
+        rows = {r["member_id"]: r for r in db.many(select(profiles).where(profiles.c.family_id == g.m["family_id"]))}
+        out = []
+        for m in members(g.m["family_id"]):
+            if not may_see(m):
+                continue
+            d = json.loads(rows[m["id"]]["data"]) if m["id"] in rows else {}
+            if d.get("id_number"):
+                d["id_number"] = mask(d["id_number"])
+            out.append({"member": m["id"], "data": d, "updated": rows[m["id"]]["updated"] if m["id"] in rows else 0, "can_edit": may_edit(m)})
+        return jsonify(profiles=out)
+
+    @app.get("/api/opal/profiles/<int:mid>/id")
+    @need
+    def reveal_id(mid):
+        target = core.same_family(mid)
+        if not target or not may_see(target):
+            return err("Not found.", 404)
+        if core.limited(f"reveal:{g.m['id']}", 30):
+            return err("Try again later.", 429)
+        row = db.one(select(profiles).where(profiles.c.member_id == mid))
+        return jsonify(id_number=(json.loads(row["data"]).get("id_number") if row else "") or "")
+
+    @app.post("/api/opal/profiles")
+    @need
+    def set_profile():
+        b = request.get_json(silent=True) or {}
+        target = core.same_family(int(b.get("member") or g.m["id"])) if str(b.get("member") or g.m["id"]).isdigit() else None
+        if not target:
+            return err("Not found.", 404)
+        if not may_edit(target):
+            return err("You can fill in your own profile, or a child's if you are a parent.", 403)
+        if any(looks_like_card(str(b.get(k) or "")) for k in PROFILE):
+            return err("That looks like a bank card number. Opal never stores card details.")
+        row = db.one(select(profiles).where(profiles.c.member_id == target["id"]))
+        old = json.loads(row["data"]) if row else {}
+        data = {k: clean(b.get(k), n) for k, n in PROFILE.items() if clean(b.get(k), n)}
+        if "id_number" in b and str(b.get("id_number") or "").startswith("•"):   # the masked value came back unchanged: keep the real one
+            data["id_number"] = old.get("id_number", "")
+        if data.get("dob"):
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", data["dob"]):
+                return err("Pick the date of birth from the calendar.")
+            try:
+                dob = datetime.date.fromisoformat(data["dob"])
+            except ValueError:
+                return err("That date of birth isn't a real date.")
+            if not (datetime.date(1900, 1, 1) <= dob <= datetime.date.today()):
+                return err("That date of birth can't be right.")
+            db.run(update(db.members).where(db.members.c.id == target["id"]).values(birthday=data["dob"][5:], birth_year=dob.year))   # birthdays on the calendar stay right
+        db.run(delete(profiles).where(profiles.c.member_id == target["id"]))
+        db.run(insert(profiles).values(member_id=target["id"], family_id=g.m["family_id"], data=json.dumps({k: v for k, v in data.items() if v}), updated=time.time(), updated_by=g.m["id"]))
+        if data.get("dob"):
+            core.push_family(g.m["family_id"], "member", {"id": target["id"]})
+        return jsonify(ok=True)
+
     # ------------------------------------------------------------ app updates: the installed app asks "is there a newer Opal?"
-    WEB_VERSION, WEB_NAME = 80, "8.0"
+    WEB_VERSION, WEB_NAME = 81, "8.1"
     WHATS_NEW = [
+        {"version": 81, "name": "8.1", "items": [["🗓️", "A brand-new calendar", "Month, week, day and agenda views, colours for each person, and plans that repeat."],
+                                                 ["⏱️", "Plans with an end time", "All-day plans, places with directions, who's going, and reminders before they start."],
+                                                 ["⚠️", "Clash warnings", "Opal tells you when the same person is booked twice."],
+                                                 ["🟢", "Find a free evening", "See which evenings this week nobody is busy."],
+                                                 ["📥", "Import and export", "Bring in a calendar file from Google or Outlook, or save yours."],
+                                                 ["🪪", "Family profiles", "Parents keep full names, dates of birth, ID numbers, school and sizes in one place."],
+                                                 ["🔒", "Privacy, up front", "No ads, nothing sold, ID numbers hidden until you tap, and never any card details."],
+                                                 ["🎨", "New colours", "A fresh Sage look, plus Clay, Plum, Stone and Night themes."]]},
         {"version": 80, "name": "8.0", "items": [["🎨", "A new, lighter design", "Smaller and calmer on computers, and a real app feel on phones."],
                                                  ["📱", "Android app = Opal", "The Android app now shows the new Opal and gets every update straight away."],
                                                  ["🚶", "Safe arrival", "Start a walk-me-home timer, or ask to be told when a child gets somewhere."],
@@ -710,5 +1001,11 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
     def web_version():
         return jsonify(version=WEB_VERSION, name=WEB_NAME, notes=WHATS_NEW)
 
+    def forget(mid):
+        for t in (profiles, medical):
+            db.run(delete(t).where(t.c.member_id == mid))
+        db.run(delete(checks).where(checks.c.member_id == mid))
+
+    core.opal_forget = forget
     core.opal_on_place = on_place
     core.opal_tick = tick

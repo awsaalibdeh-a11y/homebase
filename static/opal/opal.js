@@ -5,7 +5,7 @@
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
-const VERSION = 80;
+const VERSION = 81;
 // screenshots of the made-up test family on a developer's own computer only: /app#t=<token>&v=<view>
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.hash.startsWith("#t=")) { const h = new URLSearchParams(location.hash.slice(1)); try { localStorage.setItem("hb_token", h.get("t")); if (h.get("v")) localStorage.setItem("opal_view", h.get("v")); if (h.get("s")) localStorage.setItem("opal_sub", h.get("s")); if (h.get("th")) localStorage.setItem("opal_look", h.get("th")); if (h.get("g")) localStorage.setItem("opal_gate", "1"); if (h.get("sos")) window.OPAL_SOS_TEST = true; } catch (e) { } window.OPAL_SHOT = true; try { sessionStorage.setItem("legion.splash", "1"); } catch (e) { } history.replaceState(null, "", location.pathname); }
 const S = { token: store("hb_token") || "", me: null, fam: null, members: [], places: [], view: store("opal_view") || "home", sub: store("opal_sub") || "calendar", thread: 0, msgs: [], cursor: -1, rest: { quiet: 7, until: 0 }, lastInput: Date.now(), running: false, map: null, mini: null, imgs: {}, ai: [], sosSeen: {} };
@@ -16,10 +16,10 @@ function androidSave(t) { try { if (inAndroid) window.OpalAndroid.saveToken(t ||
 if (!S.token && inAndroid) { try { S.token = window.OpalAndroid.token() || ""; if (S.token) store("hb_token", S.token); } catch (e) { } }
 if (inAndroid) document.documentElement.classList.add("android");
 /* your colours: accent and layout size */
-const ACCENTS = { opal: ["#6d4fb3", "Opal"], rose: ["#b83d68", "Rose"], teal: ["#1d7a7a", "Teal"], forest: ["#2f7d4f", "Forest"], amber: ["#a8620c", "Amber"], ink: ["#3a3835", "Ink"] };
+const ACCENTS = { forest: ["#1e6b4c", "Forest"], clay: ["#b4532f", "Clay"], teal: ["#1f6f78", "Teal"], rose: ["#a3405f", "Rose"], ink: ["#1b1a17", "Ink"] };
 function applyLook() {
-  const a = ACCENTS[store("opal_accent") || "opal"] || ACCENTS.opal, r = document.documentElement;
-  r.style.setProperty("--accent", a[0]); r.style.setProperty("--accent-soft", a[0] + "1a");
+  const a = ACCENTS[store("opal_accent")], r = document.documentElement;
+  if (a) { r.style.setProperty("--accent", a[0]); r.style.setProperty("--accent-soft", a[0] + "1a"); } else { r.style.removeProperty("--accent"); r.style.removeProperty("--accent-soft"); }
   r.dataset.density = store("opal_density") || "compact";
 }
 applyLook();
@@ -37,6 +37,27 @@ const I = {
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  download: '<svg viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>',
+  upload: '<svg viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/></svg>',
+  print: '<svg viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2"/><path d="M7 14h10v6H7z"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></svg>',
+  alert: '<svg viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17.2v.1"/></svg>',
+  car: '<svg viewBox="0 0 24 24"><path d="M5 16.5V12l2-5h10l2 5v4.5M3.5 12h17M5 16.5h14v2H5z"/><circle cx="8" cy="14.3" r=".6"/><circle cx="16" cy="14.3" r=".6"/></svg>',
+  walk: '<svg viewBox="0 0 24 24"><circle cx="13" cy="4.8" r="1.8"/><path d="m10 21 2-6-2.5-2.5 1-4.5 3 2.5 3 1M9.5 8 7 11m5.5 4 2.5 6"/></svg>',
+  bubble: '<svg viewBox="0 0 24 24"><path d="M4.5 6.5h15v9h-8l-4 3.5v-3.5h-3z"/></svg>',
+  cross: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  listi: '<svg viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.1M4.5 12h.1M4.5 17.5h.1"/></svg>',
+  screen: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',
+  chart: '<svg viewBox="0 0 24 24"><path d="M4.5 19.5h15M7.5 16v-5M12 16V7M16.5 16v-8"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/></svg>',
+  timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.5 2.5h5"/></svg>',
+  laptop: '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 18.5h19"/></svg>',
+  trend: '<svg viewBox="0 0 24 24"><path d="m4 16 5-5 3.5 3.5L20 7m0 0h-5m5 0v5"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.8 3.9-6 7.5-6s6.6 2.2 7.5 6"/></svg>',
   orb: '<svg viewBox="0 0 24 24"><path d="M12 3.5 13.9 9l5.6 1.9-5.6 2L12 18.5l-1.9-5.6-5.6-2L10.1 9z" fill="#2a2233" stroke="none"/></svg>',
 };
 
@@ -153,9 +174,10 @@ function welcome(mode = "start") {
   const invite = new URLSearchParams(location.search).get("join") || "";
   if (invite && mode === "start") mode = "join";
   $("#root").innerHTML = `<div class="welcome"><div class="story dk"><div class="gem-lg">${I.orb}</div>
-      <h1>Your family,<br><span class="opal-text">calm and close.</span></h1>
+      <h1>Your family,<br><em>calm and close.</em></h1>
       <p class="muted" style="max-width:440px;font-size:16px;margin:0;position:relative;z-index:1">See where everyone is, talk, keep screens in balance and let Opal handle the little things.</p>
-      <div class="feat"><div><b>📍 Live map</b>Home, school and work arrivals</div><div><b>🚨 SOS</b>One button, everyone knows</div><div><b>🎮 Screen time</b>Limits, locks and pauses</div><div><b>✨ Ask Opal</b>Your family's assistant</div></div></div>
+      <ol class="feat2"><li><b>See where everyone is</b>Arrivals at home, school and work, and a safe walk home.</li><li><b>One button for help</b>Hold SOS and every screen in the family shows who and where.</li><li><b>Screens in balance</b>Daily limits, locks and pauses on phones and computers.</li><li><b>Plan the week together</b>A shared calendar with repeats, reminders and clash warnings.</li></ol>
+      <button class="privlink" id="wpriv">${I.lock}<span>Private by design: no ads, nothing sold, no card details.</span></button></div>
     <div class="formside"><div class="card">
       <div class="seg" style="margin-bottom:6px"><button data-m="start" class="${mode === "start" ? "on" : ""}">New family</button><button data-m="join" class="${mode === "join" ? "on" : ""}">Join</button><button data-m="signin" class="${mode === "signin" ? "on" : ""}">Sign in</button></div>
       ${mode === "signin" ? `<form id="sf"><label class="lbl">Username</label><input class="field" name="username" autocomplete="username" autocapitalize="none" required>
@@ -169,6 +191,7 @@ function welcome(mode = "start") {
         <button class="btn primary block" style="margin-top:24px">${mode === "start" ? "Make our family" : "Join the family"}</button>
       </form>`}</div></div></div>`;
   $$("[data-m]").forEach(b => b.onclick = () => welcome(b.dataset.m));
+  $("#wpriv").onclick = () => sheet(`<h2>Privacy, said plainly</h2>${privacyHtml()}<div class="acts"><button class="btn primary" data-close>Got it</button></div>`);
   if (mode === "signin") {
     $("#sf").onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target);
@@ -247,7 +270,7 @@ function show(v, sub) {
   const main = $("#main"); main.scrollTop = 0;
   if (S.map && v !== "map") { S.map.remove(); S.map = null; }
   if (S.mini && v !== "home") { S.mini.remove(); S.mini = null; }
-  ({ home: viewHome, map: viewMap, chat: viewChat, kids: viewKids, me: viewMe, family: viewFamily, ai: viewAI, settings: viewSettings })[v]();
+  ({ home: viewHome, map: viewMap, chat: viewChat, kids: viewKids, me: viewMe, family: viewFamily, ai: viewAI, settings: viewSettings, privacy: viewPrivacy })[v]();
   hydrate(main); paintFamMini();
 }
 const mobBtns = () => `<button class="icon-btn mob" data-srch aria-label="Search">${I.search}</button><button class="icon-btn mob" data-ai aria-label="Ask Opal" style="background:var(--opal);color:#2a2233">${I.spark}</button><button class="icon-btn mob" id="gear" aria-label="Settings">${I.gear}</button>`;
@@ -280,7 +303,7 @@ async function viewHome() {
     <div class="card dk hero"><div style="position:relative;z-index:1"><h1>${greet()}, ${esc(first(me.name))}</h1>
         <div class="meta"><span>${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</span><span id="wxchip" class="hidden"></span>${me.status ? `<span>${esc(me.status.emoji || "")} ${esc(me.status.text || "")}</span>` : ""}</div>
         <div class="brief" id="brief"><div>Getting your day ready…</div></div></div>
-      <div class="quick"><button class="sos" id="sosb"><span class="fill"></span><span class="ic">🚨</span>Hold for SOS</button><button id="okb"><span class="ic">✅</span>I'm OK</button>${meIs("parent") ? `<button id="omw"><span class="ic">🚗</span>On my way</button>` : `<button id="pku"><span class="ic">🚙</span>Pick me up</button>`}<button id="wkb" class="${me.walk ? "on" : ""}"><span class="ic">🚶</span>${me.walk ? "Walking…" : "Safe walk"}</button><button id="stb"><span class="ic">${esc((me.status && me.status.emoji) || "💭")}</span>${me.status ? "Status" : "Set status"}</button><button id="mdb"><span class="ic">🩺</span>Medical ID</button></div></div>
+      <div class="quick"><button class="sos" id="sosb"><span class="fill"></span><span class="ic">${I.alert}</span>Hold for SOS</button><button id="okb"><span class="ic">${I.check}</span>I'm OK</button>${meIs("parent") ? `<button id="omw"><span class="ic">${I.car}</span>On my way</button>` : `<button id="pku"><span class="ic">${I.car}</span>Pick me up</button>`}<button id="wkb" class="${me.walk ? "on" : ""}"><span class="ic">${I.walk}</span>${me.walk ? "Walking…" : "Safe walk"}</button><button id="stb"><span class="ic">${I.bubble}</span>${me.status ? "Status" : "Set status"}</button><button id="mdb"><span class="ic">${I.cross}</span>Medical ID</button></div></div>
     ${meIs("child") ? `<div class="card kidhome" id="kidhome"><div class="skel-line"></div><div class="skel-line" style="width:60%"></div></div>` : ""}
     <div class="homegrid">
       <div class="card people">${S.members.map(m => `<button class="person" data-p="${m.id}">${avatar(m)}<div class="grow"><h3>${esc(first(m.name))}${m.id === me.id ? ' <span class="faint small">· you</span>' : ""}</h3><div class="where">${esc(whereText(m))}</div>${m.status ? `<div class="stat">${esc(m.status.emoji || "")} ${esc(m.status.text || "")}</div>` : m.lock ? `<div class="stat" style="color:var(--warn)">🔒 Locked</div>` : ""}</div>${(m.battery ?? -1) >= 0 ? `<span class="bat ${m.battery < 20 ? "low" : ""}" style="--v:${m.battery / 100}"><i></i>${m.battery}%</span>` : ""}</button>`).join("")}
@@ -300,7 +323,8 @@ async function viewHome() {
   const inv = $("#invh"); if (inv) inv.onclick = () => show("settings");
   $$("[data-goto]").forEach(b => b.onclick = () => show(b.dataset.goto));
   setTimeout(() => { S.mini = drawMap("mini", true); }, 30);
-  const [plans, chores, rems, rep, list, wx, msgs] = await Promise.all([api("/api/plans").catch(() => ({ plans: [] })), api("/api/chores").catch(() => ({ chores: [] })), api("/api/reminders").catch(() => ({ reminders: [] })), api("/api/report?live=1").catch(() => null), api("/api/list").catch(() => ({ items: [] })), api("/api/weather").catch(() => null), api("/api/messages").catch(() => ({ messages: [] }))]);
+  const now0 = Date.now() / 1000;
+  const [plans, chores, rems, rep, list, wx, msgs] = await Promise.all([api(`/api/opal/calendar?from=${now0 - 3600}&to=${now0 + 30 * 86400}&tz=${new Date().getTimezoneOffset()}`).then(d => ({ plans: d.events })).catch(() => ({ plans: [] })), api("/api/chores").catch(() => ({ chores: [] })), api("/api/reminders").catch(() => ({ reminders: [] })), api("/api/report?live=1").catch(() => null), api("/api/list").catch(() => ({ items: [] })), api("/api/weather").catch(() => null), api("/api/messages").catch(() => ({ messages: [] }))]);
   if (S.view !== "home" || !$("#brief")) return;
   $("#brief").innerHTML = briefLines(chores.chores, plans.plans, rems.reminders).map(l => `<div>${esc(l)}</div>`).join("");
   if (wx && wx.temp !== undefined) { const c = $("#wxchip"); c.textContent = `${wx.icon} ${wx.temp}° ${wx.words}`; c.classList.remove("hidden"); }
@@ -310,11 +334,11 @@ async function viewHome() {
   const myScreen = me.screen && !me.screen.hidden ? me.screen.today : 0;
   const need = (list.items || []).filter(i => !i.done);
   const tiles = [
-    `<button class="card tile" data-go="family:calendar"><div class="t-ic">📅</div><div class="t-big">${next ? esc(next.title) : "Nothing planned"}</div><div class="t-sub">${next ? dayName(next.start) + " · " + clock(next.start) : "Add to the family calendar"}</div></button>`,
-    `<button class="card tile" data-go="${meIs("parent") ? "kids" : "me"}"><div class="t-ic">🧹</div><div class="t-big">${meIs("parent") ? (toApprove ? `${toApprove} to approve` : `${open} open job${open === 1 ? "" : "s"}`) : `${open} job${open === 1 ? "" : "s"}`}</div><div class="t-sub">${meIs("parent") ? "Jobs and points" : "Earn points for rewards"}</div></button>`,
-    `<button class="card tile" data-go="${meIs("parent") ? "kids" : "me"}"><div class="t-ic">🎮</div><div class="t-big">${mins(meIs("parent") ? screen : myScreen)}</div><div class="t-sub">${meIs("parent") ? "Screen time today, all kids" : "Your screen time today"}</div></button>`,
-    `<button class="card tile" data-go="family:lists"><div class="t-ic">🛒</div><div class="t-big">${need.length ? `${need.length} to get` : "List is clear"}</div><div class="t-sub">${need.length ? esc(need.slice(0, 3).map(i => i.text).join(", ")) : "Add what the house needs"}</div></button>`,
-    rep ? `<button class="card tile" data-go="family:report"><div class="t-ic">📊</div><div class="t-big">This week</div><div class="t-sub">${esc((rep.highlights || [])[0] || "Your family's week at a glance")}</div></button>` : "",
+    `<button class="card tile" data-go="family:calendar"><div class="t-ic">${I.cal}</div><div class="t-big">${next ? esc(next.title) : "Nothing planned"}</div><div class="t-sub">${next ? dayName(next.start) + " · " + clock(next.start) : "Add to the family calendar"}</div></button>`,
+    `<button class="card tile" data-go="${meIs("parent") ? "kids" : "me"}"><div class="t-ic">${I.listi}</div><div class="t-big">${meIs("parent") ? (toApprove ? `${toApprove} to approve` : `${open} open job${open === 1 ? "" : "s"}`) : `${open} job${open === 1 ? "" : "s"}`}</div><div class="t-sub">${meIs("parent") ? "Jobs and points" : "Earn points for rewards"}</div></button>`,
+    `<button class="card tile" data-go="${meIs("parent") ? "kids" : "me"}"><div class="t-ic">${I.screen}</div><div class="t-big">${mins(meIs("parent") ? screen : myScreen)}</div><div class="t-sub">${meIs("parent") ? "Screen time today, all kids" : "Your screen time today"}</div></button>`,
+    `<button class="card tile" data-go="family:lists"><div class="t-ic">${I.listi}</div><div class="t-big">${need.length ? `${need.length} to get` : "List is clear"}</div><div class="t-sub">${need.length ? esc(need.slice(0, 3).map(i => i.text).join(", ")) : "Add what the house needs"}</div></button>`,
+    rep ? `<button class="card tile" data-go="family:report"><div class="t-ic">${I.chart}</div><div class="t-big">This week</div><div class="t-sub">${esc((rep.highlights || [])[0] || "Your family's week at a glance")}</div></button>` : "",
   ];
   $("#today").innerHTML = tiles.join("");
   $$("[data-go]", $("#today")).forEach(b => b.onclick = () => { const [v, s] = b.dataset.go.split(":"); show(v, s); });
@@ -386,8 +410,8 @@ function personSheet(m) {
       <div class="well" style="text-align:center"><b>${(m.battery ?? -1) >= 0 ? m.battery + "%" : "—"}</b><div class="tiny muted">battery</div></div>
       <div class="well" style="text-align:center"><b>${p ? esc(p.emoji) : "📍"}</b><div class="tiny muted">${p ? esc(p.name) : "not at a place"}</div></div>
       <div class="well" style="text-align:center"><b>${m.screen && !m.screen.hidden ? mins(m.screen.today) : "—"}</b><div class="tiny muted">screen today</div></div></div>
-    <div class="acts" style="flex-wrap:wrap">${!mine ? `<button class="btn" id="pchat">💬 Message</button>` : ""}${m.location ? `<button class="btn" id="pmap">📍 On the map</button>` : ""}${m.location && !mine ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${m.location.lat},${m.location.lng}">🧭 Directions</a>` : ""}${!mine && !m.location ? `<button class="btn" id="pping">📍 Ask where</button>` : ""}${!mine ? `<button class="btn" id="pkudos">💜 Thanks</button>` : ""}
-      ${meIs("parent") && m.role === "child" ? `<button class="btn" id="pcrit">🛡️ Check in on them</button><button class="btn" id="pexp">🔔 Tell me when they arrive</button>` : ""}${mine || (meIs("parent") && m.role === "child") ? `<button class="btn" id="ptrail">🧵 Today's trail</button>` : ""}</div>
+    <div class="acts" style="flex-wrap:wrap">${!mine ? `<button class="btn" id="pchat">Message</button>` : ""}${m.location ? `<button class="btn" id="pmap">On the map</button>` : ""}${m.location && !mine ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${m.location.lat},${m.location.lng}">Directions</a>` : ""}${!mine && !m.location ? `<button class="btn" id="pping">Ask where</button>` : ""}${!mine ? `<button class="btn" id="pkudos">Say thanks</button>` : ""}
+      ${meIs("parent") && m.role === "child" ? `<button class="btn" id="pcrit">Ask them to check in</button><button class="btn" id="pexp">Tell me when they arrive</button>` : ""}${mine || (meIs("parent") && m.role === "child") ? `<button class="btn" id="ptrail">Today's trail</button>` : ""}${meIs("parent") || mine ? `<button class="btn" id="pprof">Profile</button>` : ""}</div>
     ${m.walk ? `<div class="well row" style="margin-top:14px"><span style="font-size:22px">🚶</span><div class="grow"><b>Walking to ${esc(m.walk.place)}</b><div class="tiny muted">Started ${clock(m.walk.started)} · expected by ${clock(m.walk.until)}</div></div></div>` : ""}
     ${!mine ? `<label class="lbl">Send ${esc(first(m.name))} something</label><div class="row wrap waves">${["👋", "❤️", "🤗", "😘", "🎉", "🌟", "😂", "💪"].map(e => `<button class="chip" data-wave="${e}">${e}</button>`).join("")}</div>` : ""}
     <div id="ptl"></div>`, (sc, close) => {
@@ -399,6 +423,7 @@ function personSheet(m) {
     on("#pping", () => go(() => api("/api/ping", "POST", { to: m.id }), `Asked ${first(m.name)} where they are`));
     on("#pkudos", () => go(() => api("/api/kudos", "POST", { to: m.id, emoji: "💜", reason: "Thank you!" }), `Sent ${first(m.name)} a thank-you`));
     on("#pexp", () => expectSheet(m));
+    on("#pprof", () => show("family", "profiles"));
     on("#ptrail", () => showTrail(m));
     on("#pcrit", () => go(() => api(`/api/members/${m.id}/critical`, "POST"), `${first(m.name)} will be asked to check in`));
   });
@@ -530,7 +555,7 @@ async function viewKids() {
         ${k.screen && k.screen.hidden ? `<div class="lockbar" style="color:var(--mute)">${esc(first(k.name))} switched screen time sharing off</div>` : `<div class="bars">${days.map(d => `<div><i class="${lim && d.sec > lim * 60 ? "over" : ""}" style="height:${Math.max(3, d.sec / top * 100)}%"></i><span>${new Date(d.key).toLocaleDateString([], { weekday: "narrow" })}</span></div>`).join("")}</div>`}
         ${k.lock ? `<div class="lockbar">🔒 Locked until ${clock(k.lock.until)} <button class="btn sm" data-unlock="${k.id}" style="margin-left:auto">Unlock</button></div>` : ""}
         ${(k.blocks || []).length ? `<div class="lockbar">⏸ Paused: ${k.blocks.map(b => esc(b.label || b.key)).slice(0, 4).join(", ")}${k.blocks.length > 4 ? "…" : ""} <button class="btn sm" data-unblock="${k.id}" style="margin-left:auto">Resume</button></div>` : ""}
-        <div class="kid-actions"><button data-lock="${k.id}"><span class="ic">🔒</span>Lock devices</button><button data-pause="${k.id}"><span class="ic">⏸</span>Pause games</button><button data-limit="${k.id}"><span class="ic">⏱️</span>Daily limit</button><button data-devs="${k.id}"><span class="ic">💻</span>Computers</button><button data-ins="${k.id}"><span class="ic">📈</span>Insights</button></div></div></div>`;
+        <div class="kid-actions"><button data-lock="${k.id}"><span class="ic">${I.lock}</span>Lock devices</button><button data-pause="${k.id}"><span class="ic">${I.pause}</span>Pause games</button><button data-limit="${k.id}"><span class="ic">${I.timer}</span>Daily limit</button><button data-devs="${k.id}"><span class="ic">${I.laptop}</span>Computers</button><button data-ins="${k.id}"><span class="ic">${I.trend}</span>Insights</button></div></div></div>`;
   }).join("");
   $$("[data-lock]").forEach(b => b.onclick = () => lockSheet(byId(+b.dataset.lock)));
   $$("[data-pause]").forEach(b => b.onclick = () => pauseSheet(byId(+b.dataset.pause)));
@@ -663,12 +688,12 @@ async function viewMe() {
 }
 
 /* ---------------------------------------------------------------- Family: calendar, album, places, routines, report, moods */
-const SUBS = [["calendar", "📅 Calendar"], ["challenges", "🏁 Challenges"], ["lists", "🛒 Lists"], ["reminders", "⏰ Reminders"], ["album", "🖼️ Album"], ["medical", "🩺 Medical ID"], ["routines", "⚙️ Routines"], ["report", "📊 Report"], ["moods", "💜 Moods"]];
+const SUBS = [["calendar", "Calendar"], ["profiles", "Profiles"], ["challenges", "Challenges"], ["lists", "Lists"], ["reminders", "Reminders"], ["album", "Album"], ["medical", "Medical ID"], ["routines", "Routines"], ["report", "Report"], ["moods", "Moods"]];
 function viewFamily() {
   $("#main").innerHTML = `<div class="view">${header("Family", esc(S.fam.name))}<div class="subnav">${SUBS.map(([k, t]) => `<button class="chip ${S.sub === k ? "on" : ""}" data-s="${k}">${t}</button>`).join("")}</div><div id="sub"></div></div>`;
   wireHeader();
   $$("[data-s]").forEach(b => b.onclick = () => show("family", b.dataset.s));
-  const SUBV = { calendar: subCalendar, challenges: subChallenges, medical: subMedical, lists: subLists, reminders: subReminders, album: subAlbum, routines: subRoutines, report: subReport, moods: subMoods };
+  const SUBV = { calendar: subCalendar, profiles: subProfiles, challenges: subChallenges, medical: subMedical, lists: subLists, reminders: subReminders, album: subAlbum, routines: subRoutines, report: subReport, moods: subMoods };
   (SUBV[S.sub] || subCalendar)();
 }
 async function subReminders() {
@@ -701,22 +726,6 @@ async function subLists() {
   $$("[data-deli]").forEach(b => b.onclick = async () => { await go(() => api(`/api/list/${b.dataset.deli}`, "DELETE")); subLists(); });
   const c = $("#lclr"); if (c) c.onclick = async () => { await go(() => api("/api/list/clear", "POST"), "Cleared"); subLists(); };
   $("#lt").focus();
-}
-async function subCalendar() {
-  const [p, c, wx] = await Promise.all([api("/api/plans").catch(() => ({ plans: [] })), api("/api/countdowns").catch(() => ({ countdowns: [] })), api("/api/weather").catch(() => null)]);
-  if (!$("#sub")) return;
-  const bdays = S.members.filter(m => m.birthday).map(m => { const [, mo, d] = m.birthday.split("-").map(Number), now = new Date(); let t = new Date(now.getFullYear(), mo - 1, d); if (t < new Date(now.toDateString())) t.setFullYear(now.getFullYear() + 1); return { m, t }; }).sort((a, b) => a.t - b.t);
-  $("#sub").innerHTML = `${wx && wx.days ? `<div class="card"><div class="row between" style="margin-bottom:12px"><h2>${esc(wx.icon)} ${wx.temp}° <span class="muted" style="font-size:15px;font-weight:600">${esc(wx.words)} at ${esc(wx.where)}</span></h2></div><div class="wx">${wx.days.slice(0, 7).map(d => `<div>${new Date(d.day + "T12:00").toLocaleDateString([], { weekday: "short" })}<b>${esc(d.icon)}</b>${d.max}° <span class="faint">${d.min}°</span>${d.rain >= 40 ? `<div class="tiny accent">${d.rain}% rain</div>` : ""}</div>`).join("")}</div></div>` : ""}
-    <div class="sec-h"><h2>Countdowns</h2><button id="addc">+ Add</button></div>
-    <div class="row wrap" style="gap:16px">${(c.countdowns || []).map(x => `<div class="card row" style="padding:16px 18px"><div class="count"><b>${Math.max(0, Math.ceil((x.at - Date.now() / 1000) / 86400))}</b><small>days</small></div><div><h3>${esc(x.emoji)} ${esc(x.title)}</h3><div class="muted small">${dayName(x.at)}</div></div><button class="btn sm" data-delc="${x.id}">✕</button></div>`).join("") || `<div class="card empty small" style="flex:1">Count down to a trip, a birthday, the holidays…</div>`}
-      ${bdays.slice(0, 3).map(({ m, t }) => `<div class="card row" style="padding:16px 18px"><div class="count"><b>${Math.ceil((t - new Date()) / 864e5)}</b><small>days</small></div><div><h3>🎂 ${esc(first(m.name))}'s birthday</h3><div class="muted small">${t.toLocaleDateString([], { day: "numeric", month: "long" })}</div></div></div>`).join("")}</div>
-    <div class="sec-h"><h2>Coming up</h2><button id="addpl">+ Plan</button></div>
-    <div class="list">${(p.plans || []).filter(x => x.start > Date.now() / 1000 - 3600).map(x => `<div class="item"><div class="count" style="min-width:58px;height:58px"><b style="font-size:19px">${new Date(x.start * 1000).getDate()}</b><small>${new Date(x.start * 1000).toLocaleDateString([], { month: "short" })}</small></div><div class="grow"><div class="t1">${esc(x.emoji || "📅")} ${esc(x.title)}</div><div class="t2">${dayName(x.start)} · ${clock(x.start)} · ${(x.in || []).map(i => esc(byId(i)?.emoji || "")).join("")} going</div></div><button class="btn sm ${x.mine === "in" ? "primary" : ""}" data-rsvp="${x.id}">${x.mine === "in" ? "✓ In" : "I'm in"}</button></div>`).join("") || `<div class="card empty">Nothing planned. Add football, a dinner, a trip.</div>`}</div>`;
-  paintMonth(p.plans || [], c.countdowns || [], bdays);
-  $("#addpl").onclick = () => dateSheet("New plan", "Grandma's dinner", async (title, ts, emoji) => api("/api/plans", "POST", { title, start: ts, emoji }), subCalendar);
-  $("#addc").onclick = () => dateSheet("New countdown", "Summer trip", async (title, ts, emoji) => api("/api/countdowns", "POST", { title, at: ts, emoji }), subCalendar, true);
-  $$("[data-rsvp]").forEach(b => b.onclick = async () => { const p0 = (p.plans || []).find(x => x.id === +b.dataset.rsvp); await go(() => api(`/api/plans/${b.dataset.rsvp}/rsvp`, "POST", { answer: p0.mine === "in" ? "out" : "in" })); subCalendar(); });
-  $$("[data-delc]").forEach(b => b.onclick = async () => { await go(() => api(`/api/countdowns/${b.dataset.delc}`, "DELETE")); subCalendar(); });
 }
 function dateSheet(title, ph, save, after, dayOnly) {
   const d = new Date(Date.now() + 864e5); const iso = d.toISOString().slice(0, 10);
@@ -846,10 +855,10 @@ async function viewSettings() {
   const me = S.me, look = document.documentElement.dataset.look || "opal";
   $("#main").innerHTML = `<div class="view" style="max-width:720px">${header("Settings", "")}
     <div class="card dk row">${avatar(me, "lg")}<div class="grow"><h2>${esc(me.name)}</h2><div class="muted small">${me.role === "parent" ? "Parent" : "Child"} in ${esc(S.fam.name)}</div></div><label class="btn sm" style="cursor:pointer">Photo<input type="file" accept="image/*" id="pfp" hidden></label><button class="btn sm" id="ename">Edit</button></div>
-    <div class="sec-h"><h2>Look</h2></div><div class="card"><div class="seg" id="th"><button data-t="opal" class="${look === "opal" ? "on" : ""}">◐ Stone + graphite</button><button data-t="night" class="${look === "night" ? "on" : ""}">● Night</button></div>
-      <label class="lbl">Accent colour</label><div class="row wrap swatches">${Object.entries(ACCENTS).map(([k, [c, n]]) => `<button class="sw ${(store("opal_accent") || "opal") === k ? "on" : ""}" data-acc="${k}" style="--c:${c}" title="${n}" aria-label="${n}"></button>`).join("")}</div>
+    <div class="sec-h"><h2>Look</h2></div><div class="card"><div class="seg" id="th"><button data-t="opal" class="${look === "opal" ? "on" : ""}">Paper</button><button data-t="night" class="${look === "night" ? "on" : ""}">Night</button></div>
+      <label class="lbl">Accent colour</label><div class="row wrap swatches">${Object.entries(ACCENTS).map(([k, [c, n]]) => `<button class="sw ${(store("opal_accent") || "forest") === k ? "on" : ""}" data-acc="${k}" style="--c:${c}" title="${n}" aria-label="${n}"></button>`).join("")}<button class="btn sm" data-acc="">Default</button></div>
       <label class="lbl">Layout</label><div class="seg" id="dens"><button data-d="compact" class="${(store("opal_density") || "compact") === "compact" ? "on" : ""}">Compact</button><button data-d="comfy" class="${store("opal_density") === "comfy" ? "on" : ""}">Comfy</button></div></div>
-    ${inAndroid ? `<div class="sec-h"><h2>This phone</h2></div><div class="card"><div class="list"><button class="item" id="aperm"><div class="t-ic">📱</div><div class="grow"><div class="t1">Phone permissions</div><div class="t2">Location in the background, notifications, battery, screen time</div></div></button><button class="item" id="ascreen"><div class="t-ic">🎮</div><div class="grow"><div class="t1">Screen time on this phone</div><div class="t2">What counts, what's paused, and today's apps</div></div></button></div></div>` : ""}
+    ${inAndroid ? `<div class="sec-h"><h2>This phone</h2></div><div class="card"><div class="list"><button class="item" id="aperm"><div class="t-ic">📱</div><div class="grow"><div class="t1">Phone permissions</div><div class="t2">Location in the background, notifications, battery, screen time</div></div></button><button class="item" id="ascreen"><div class="t-ic">${I.screen}</div><div class="grow"><div class="t1">Screen time on this phone</div><div class="t2">What counts, what's paused, and today's apps</div></div></button></div></div>` : ""}
     <div class="sec-h"><h2>Location</h2></div><div class="card"><div class="row between"><div><h3>Share my location</h3><div class="muted small">${me.share === "on" ? "Your family can see where you are." : me.share === "paused" ? "Paused for now." : "Off: your family can't see you on the map."}</div></div><button class="toggle ${me.share === "on" ? "on" : ""}" id="shr"></button></div>
       <div class="row wrap" style="margin-top:14px"><button class="chip" data-pause="60">Pause 1 hour</button><button class="chip" data-pause="180">Pause 3 hours</button><button class="chip" id="locnow">📍 Update from this device</button></div></div>
     ${meIs("parent") ? `<div class="sec-h"><h2>Family</h2></div><div class="card"><div class="row between"><div><h3>Invite someone</h3><div class="muted small">They type the code in Opal on their phone or laptop.</div></div><div class="row"><button class="btn sm" data-inv="child">Child</button><button class="btn sm" data-inv="parent">Parent</button></div></div><div id="invout" style="margin-top:12px"></div></div>` : ""}
@@ -857,10 +866,11 @@ async function viewSettings() {
     <div class="sec-h"><h2>Sign in on other devices</h2></div><div class="card" id="signin"><div class="muted small">Loading…</div></div>
     <div class="sec-h"><h2>Account</h2></div><div class="card row between"><div><h3>Legion account</h3><div class="muted small">One sign-in for every app made by Legion.</div></div><button class="btn sm" id="legion">Open</button></div>
     <div class="sec-h"><h2>Apps</h2></div><div class="card"><div class="list"><a class="item" href="/download" style="text-decoration:none;color:inherit"><div class="t-ic">🤖</div><div class="grow"><div class="t1">Opal for Android</div><div class="t2">Location, SOS and screen time on the phone</div></div></a><a class="item" href="#" id="dlwin" style="text-decoration:none;color:inherit"><div class="t-ic">💻</div><div class="grow"><div class="t1">Opal tracker for Windows</div><div class="t2">Screen time, locks and paused games on computers</div></div></a></div></div>
-    <div class="acts" style="margin-top:26px"><button class="btn danger" id="out">Sign out</button></div><p class="tiny faint" style="text-align:center;margin-top:18px">Opal ${(VERSION / 10).toFixed(1)} · made by Awsaa · <button class="tiny accent" id="chkup" style="font-weight:800">Check for updates</button></p></div>`;
+    <div class="sec-h"><h2>Privacy</h2></div><div class="card"><div class="list"><button class="item" id="privb">${I.lock}<div class="grow"><div class="t1">How Opal keeps your family's data private</div><div class="t2">No ads, nothing sold, no card details, location kept 7 days</div></div></button></div></div>
+    <div class="acts" style="margin-top:26px"><button class="btn danger" id="out">Sign out</button><button class="btn danger" id="leavef">Leave the family and delete my data</button></div><p class="tiny faint" style="text-align:center;margin-top:18px">Opal ${(VERSION / 10).toFixed(1)} · made by Awsaa · <button class="tiny accent" id="chkup" style="font-weight:800">Check for updates</button></p></div>`;
   wireHeader();
   $$("#th button").forEach(b => b.onclick = () => { if (b.dataset.t === "night") document.documentElement.dataset.look = "night"; else delete document.documentElement.dataset.look; store("opal_look", b.dataset.t); viewSettings(); });
-  $$("[data-acc]").forEach(b => b.onclick = () => { store("opal_accent", b.dataset.acc); applyLook(); viewSettings(); });
+  $$("[data-acc]").forEach(b => b.onclick = () => { store("opal_accent", b.dataset.acc || null); applyLook(); viewSettings(); });
   $$("#dens button").forEach(b => b.onclick = () => { store("opal_density", b.dataset.d); applyLook(); viewSettings(); });
   if (inAndroid) { $("#aperm").onclick = () => window.OpalAndroid.openPhoneSettings(); $("#ascreen").onclick = () => window.OpalAndroid.openScreenTime(); $$('a[href="/download"]').forEach(a => a.remove()); const pb = $("#pushb"); if (pb) { const cd = pb.closest(".card"); if (cd.previousElementSibling) cd.previousElementSibling.remove(); cd.remove(); } }
   $("#shr").onclick = async () => { await go(() => api("/api/sharing", "POST", { state: me.share === "on" ? "off" : "on" })); await refresh(); viewSettings(); };
@@ -874,6 +884,8 @@ async function viewSettings() {
   paintSignin();
   $("#chkup").onclick = () => checkUpdate(true);
   if ($("#dlwin")) $("#dlwin").onclick = async e => { e.preventDefault(); const r = await go(() => api("/api/devices/code", "POST", {})); location.href = "/download/windows" + (r ? "?c=" + r.code : ""); };
+  $("#privb").onclick = () => show("privacy");
+  $("#leavef").onclick = async () => { if (await ask("Leave the family?", "This deletes you, your location history, your profile and your Medical ID from Opal. It can't be undone. If you're the last parent, the whole family is deleted.", "Leave and delete")) { if (await go(() => api("/api/me", "DELETE"), "You've left the family")) signOut(); } };
   $("#out").onclick = async () => { if (await ask("Sign out?", "You can join again with an invite code.", "Sign out")) signOut(); };
 }
 async function paintSignin() {
@@ -965,9 +977,8 @@ async function whatsNew() {                                        // once, righ
   const fresh = v.notes.filter(n => n.version > seen && n.version <= VERSION);
   if (!fresh.length) return;
   sheet(`<div class="row" style="gap:14px"><div class="gem-lg" style="width:54px;height:54px;border-radius:18px">${I.orb}</div><div><div class="tiny muted" style="font-weight:800;letter-spacing:.1em;text-transform:uppercase">Updated</div><h2>What's new in Opal ${esc(fresh[0].name)}</h2></div></div>
-    <div class="list" style="margin-top:20px">${fresh.flatMap(n => n.items).map(([e, t, d]) => `<div class="row" style="align-items:flex-start;gap:14px"><div class="t-ic">${e}</div><div><b>${esc(t)}</b><div class="small muted">${esc(d)}</div></div></div>`).join("")}</div>
+    <ol class="priv" style="margin-top:16px">${fresh.flatMap(n => n.items).map(([e, t, d]) => `<li><b>${esc(t)}</b><p>${esc(d)}</p></li>`).join("")}</ol>
     <div class="acts"><button class="btn primary" data-close>Let's go</button></div>`);
-  rain("✨", 16);
 }
 /* ================================================================ Opal 8 */
 /* back button on Android (and Esc everywhere): close what's open, then go home */
@@ -987,7 +998,7 @@ addEventListener("keydown", e => {
 function palette() {
   if ($(".pal")) return;
   const views = [["🏠", "Home", () => show("home")], ["📍", "Map", () => show("map")], ["💬", "Chat", () => show("chat")], [meIs("parent") ? "🛡️" : "🙂", meIs("parent") ? "Kids" : "Me", () => show(meIs("parent") ? "kids" : "me")],
-    ["✨", "Ask Opal", () => show("ai")], ["⚙️", "Settings", () => show("settings")], ...SUBS.map(([k, t]) => [t.split(" ")[0], t.slice(t.indexOf(" ") + 1), () => show("family", k)])];
+    ["✨", "Ask Opal", () => show("ai")], ["⚙️", "Settings", () => show("settings")], ...SUBS.map(([k, t]) => ["·", t, () => show("family", k)])];
   const acts = [["✅", "Check in: I'm OK", checkIn], ["🚶", "Start a safe walk", walkSheet], ["💭", "Set my status", statusSheet], ["🏁", "New family challenge", () => { show("family", "challenges"); setTimeout(() => challengeSheet(), 250); }],
     ["⏰", "New reminder", () => show("family", "reminders")], ["🖼️", "Play the album slideshow", async () => { const d = await api("/api/album").catch(() => ({ photos: [] })); (d.photos || []).length ? slideshow(d.photos) : toast("No photos yet"); }],
     ["🌙", "Switch light / night", () => { const n = document.documentElement.dataset.look === "night"; if (n) delete document.documentElement.dataset.look; else document.documentElement.dataset.look = "night"; store("opal_look", n ? "opal" : "night"); }]];
@@ -1096,32 +1107,6 @@ async function insightsSheet(k, limit) {
     <div class="acts"><button class="btn primary" data-close>Done</button></div>`);
 }
 
-/* ---- month calendar */
-let monthOff = 0;
-function paintMonth(plans, countdowns, bdays) {
-  const box = document.createElement("div"); box.className = "card month"; $("#sub").prepend(box);
-  const draw = () => {
-    const now = new Date(), first0 = new Date(now.getFullYear(), now.getMonth() + monthOff, 1), y = first0.getFullYear(), mo = first0.getMonth();
-    const startDow = (first0.getDay() + 6) % 7, nDays = new Date(y, mo + 1, 0).getDate(), key = d => `${y}-${mo}-${d}`;
-    const marks = {};
-    const add = (t, e, txt) => { const dt = new Date(t * 1000); if (dt.getFullYear() === y && dt.getMonth() === mo) (marks[key(dt.getDate())] = marks[key(dt.getDate())] || []).push([e, txt]); };
-    plans.forEach(p => add(p.start, p.emoji || "📅", `${p.title} · ${clock(p.start)}`)); countdowns.forEach(c => add(c.at, c.emoji || "⏳", c.title));
-    (bdays || []).forEach(({ m, t }) => { const b = new Date(t); b.setFullYear(y); add(b.getTime() / 1000, "🎂", `${first(m.name)}'s birthday`); });
-    let cells = ""; for (let i = 0; i < startDow; i++) cells += `<div></div>`;
-    for (let d = 1; d <= nDays; d++) { const mk = marks[key(d)] || [], today = !monthOff && d === now.getDate(); cells += `<button class="${today ? "today" : ""} ${mk.length ? "has" : ""}" data-d="${d}"><span>${d}</span>${mk.length ? `<em>${mk.slice(0, 2).map(x => esc(x[0])).join("")}</em>` : ""}</button>`; }
-    box.innerHTML = `<div class="row between"><h2>${first0.toLocaleDateString([], { month: "long", year: "numeric" })}</h2><div class="row" style="gap:6px"><button class="icon-btn" id="mprev" aria-label="Previous month">‹</button>${monthOff ? `<button class="btn sm" id="mnow">Today</button>` : ""}<button class="icon-btn" id="mnext" aria-label="Next month">›</button></div></div>
-      <div class="mgrid mhead">${DAYS.map(x => `<div>${x[0]}</div>`).join("")}</div><div class="mgrid">${cells}</div><div id="mday"></div>`;
-    $("#mprev", box).onclick = () => { monthOff--; draw(); }; $("#mnext", box).onclick = () => { monthOff++; draw(); }; const n = $("#mnow", box); if (n) n.onclick = () => { monthOff = 0; draw(); };
-    $$("[data-d]", box).forEach(b => b.onclick = () => {
-      $$("[data-d]", box).forEach(x => x.classList.toggle("sel", x === b));
-      const d = +b.dataset.d, mk = marks[key(d)] || [], when = new Date(y, mo, d);
-      $("#mday", box).innerHTML = `<div class="well" style="margin-top:12px"><div class="row between"><b>${when.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</b><button class="btn sm" id="madd">+ Plan</button></div>${mk.map(x => `<div class="small" style="margin-top:8px">${esc(x[0])} ${esc(x[1])}</div>`).join("") || `<div class="small muted" style="margin-top:6px">Nothing planned.</div>`}</div>`;
-      $("#madd", box).onclick = () => { dateSheet("New plan", "Grandma's dinner", async (title, ts, emoji) => api("/api/plans", "POST", { title, start: ts, emoji }), subCalendar); const dd = $("#dd"); if (dd) dd.value = `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; };
-    });
-  };
-  draw();
-}
-
 /* ---- album slideshow */
 function slideshow(photos) {
   if (!photos.length) return;
@@ -1225,6 +1210,353 @@ async function sosMedical(el, who) {
   const x = ((d.people || []).find(p => p.member === who.id) || { data: {} }).data;
   const bits = [x.blood && "🩸 " + x.blood, x.allergies && "⚠️ " + x.allergies, x.conditions, x.medicines && "💊 " + x.medicines, x.contact_phone && "📞 " + (x.contact || "Contact") + " " + x.contact_phone].filter(Boolean);
   if (bits.length) $(".sosx-where", el).insertAdjacentHTML("afterend", `<div class="sosx-med">${bits.map(b => `<span>${esc(b)}</span>`).join("")}</div>`);
+}
+
+/* ================================================================ Opal 8.1: the calendar */
+const CATS = { "": ["#8a8378", "Other"], family: ["#8c5a3c", "Family"], school: ["#3d6e8a", "School"], sport: ["#2f7d55", "Sport"], health: ["#b4473e", "Health"], work: ["#9a6a1f", "Work"], fun: ["#a24d6b", "Fun"], chores: ["#6d675d", "Chores"], travel: ["#2c7a74", "Travel"] };
+const PCOL = ["#2f7d55", "#b4673e", "#3d6e8a", "#a24d6b", "#9a6a1f", "#2c7a74", "#7a6a55", "#5f6f3c"];
+const pcol = id => { const i = S.members.findIndex(m => m.id === id); return PCOL[(i < 0 ? 0 : i) % PCOL.length]; };
+const CAL = { view: store("opal_calv") || "month", at: new Date(), who: [], q: "", sel: null, items: [] };
+const sod = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hm = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const narrow = () => innerWidth < 720;
+const REPEAT_TXT = { "": "Doesn't repeat", daily: "Every day", weekdays: "Every weekday", weekly: "Every week", biweekly: "Every two weeks", monthly: "Every month", yearly: "Every year" };
+
+function calRange() {
+  const a = sod(CAL.at);
+  if (CAL.view === "month") { const f = new Date(a.getFullYear(), a.getMonth(), 1), s = addD(f, -((f.getDay() + 6) % 7)); return [s, addD(s, 42)]; }
+  if (CAL.view === "week") { const s = addD(a, -((a.getDay() + 6) % 7)); return [s, addD(s, 7)]; }
+  if (CAL.view === "day") return [a, addD(a, 1)];
+  return [a, addD(a, 45)];
+}
+async function calItems(a, b) {
+  const tz = new Date().getTimezoneOffset();
+  const [ev, cd, rm] = await Promise.all([api(`/api/opal/calendar?from=${a / 1000}&to=${b / 1000}&tz=${tz}`), api("/api/countdowns").catch(() => ({ countdowns: [] })), api("/api/reminders").catch(() => ({ reminders: [] }))]);
+  if (!S.wx) S.wx = await api("/api/weather").catch(() => null);
+  const items = (ev.events || []).map(e => ({ ...e, kind: "plan" }));
+  for (const c of cd.countdowns || []) if (c.at * 1000 >= a && c.at * 1000 < b) items.push({ kind: "countdown", id: "c" + c.id, cid: c.id, title: c.title, start: sod(new Date(c.at * 1000)) / 1000, all_day: true, who: [], category: "fun" });
+  for (const m of S.members) {
+    if (!m.birthday) continue;
+    const [mo, d] = m.birthday.split("-").slice(-2).map(Number);
+    for (let y = new Date(a).getFullYear(); y <= new Date(b).getFullYear(); y++) {
+      let t = new Date(y, mo - 1, d); if (t.getMonth() !== mo - 1) t = new Date(y, 1, 28);                      // 29 February in a year without one
+      if (t < a || t >= b) continue;
+      let turns = "";
+      if (m.age != null) { const now = new Date(), had = now >= new Date(now.getFullYear(), mo - 1, d); const born = now.getFullYear() - m.age - (had ? 0 : 1); turns = ` (${y - born})`; }
+      items.push({ kind: "birthday", id: `b${m.id}-${y}`, title: `${first(m.name)}'s birthday${turns}`, start: t / 1000, all_day: true, who: [m.id], category: "family" });
+    }
+  }
+  for (const r of rm.reminders || []) if (r.at * 1000 >= a && r.at * 1000 < b) items.push({ kind: "reminder", id: "r" + r.id, title: r.text, start: r.at, who: [r.member], category: "chores" });
+  items.sort((x, y) => (x.all_day === y.all_day ? x.start - y.start : x.all_day ? -1 : 1));
+  return items;
+}
+const visible = it => (!CAL.who.length || !it.who || !it.who.length || it.who.some(w => CAL.who.includes(w))) && (!CAL.q || `${it.title} ${it.location || ""} ${it.note || ""}`.toLowerCase().includes(CAL.q.toLowerCase()));
+const onDay = (it, d) => { const s = sod(d) / 1000, e = s + 86400, end = it.end && it.end > it.start ? it.end : it.start + (it.all_day ? 1 : 0); return it.start < e && (end > s || it.start >= s); };
+const colorOf = it => (it.who && it.who.length === 1 && it.kind === "plan") ? pcol(it.who[0]) : CATS[it.category || ""][0];
+function timeTxt(it) {
+  if (it.all_day) return it.end && sod(new Date(it.end * 1000)) > sod(new Date(it.start * 1000)) ? `All day, until ${new Date(it.end * 1000).toLocaleDateString([], { day: "numeric", month: "short" })}` : "All day";
+  return it.end ? `${hm(it.start)} – ${hm(it.end)}` : hm(it.start);
+}
+
+async function subCalendar() {
+  const box = $("#sub"); if (!box) return;
+  const [a, b] = calRange();
+  const title = CAL.view === "month" ? CAL.at.toLocaleDateString([], { month: "long", year: "numeric" })
+    : CAL.view === "week" ? `${a.toLocaleDateString([], { day: "numeric", month: "short" })} – ${addD(b, -1).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}`
+    : CAL.view === "day" ? CAL.at.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) : `From ${a.toLocaleDateString([], { day: "numeric", month: "long" })}`;
+  box.innerHTML = `<div class="cal">
+    <div class="cal-bar"><div class="row" style="gap:6px"><button class="icon-btn" id="cprev" aria-label="Back">${I.back}</button><button class="btn sm" id="ctoday">Today</button><button class="icon-btn" id="cnext" aria-label="Forward"><span style="transform:scaleX(-1);display:grid">${I.back}</span></button></div>
+      <h2 class="cal-title">${esc(title)}</h2>
+      <div class="seg cal-views">${[["month", "Month"], ["week", "Week"], ["day", "Day"], ["agenda", "List"]].map(([k, t]) => `<button data-cv="${k}" class="${CAL.view === k ? "on" : ""}">${t}</button>`).join("")}</div>
+      <div class="row" style="gap:6px"><button class="btn primary sm" id="cadd">${I.plus} Plan</button><button class="icon-btn" id="cmore" aria-label="More">${I.more}</button></div></div>
+    <div class="cal-filter"><button class="pchip ${CAL.who.length ? "" : "on"}" data-cw="0">Everyone</button>${S.members.map(m => `<button class="pchip ${CAL.who.includes(m.id) ? "on" : ""}" data-cw="${m.id}"><i style="background:${pcol(m.id)}"></i>${esc(first(m.name))}</button>`).join("")}
+      ${CAL.view === "agenda" ? `<input class="field cal-q" id="cq" placeholder="Search plans" value="${esc(CAL.q)}">` : ""}</div>
+    <div id="cbody"><div class="card"><div class="skel-line"></div><div class="skel-line" style="width:70%"></div><div class="skel-line" style="width:50%"></div></div></div>
+    <div id="cside"></div></div>`;
+  const nav = d => { const x = new Date(CAL.at); if (CAL.view === "month") { x.setDate(1); x.setMonth(x.getMonth() + d); } else x.setDate(x.getDate() + d * (CAL.view === "week" ? 7 : CAL.view === "day" ? 1 : 30)); CAL.at = x; subCalendar(); };
+  $("#cprev").onclick = () => nav(-1); $("#cnext").onclick = () => nav(1); $("#ctoday").onclick = () => { CAL.at = new Date(); CAL.sel = null; subCalendar(); };
+  $$("[data-cv]").forEach(x => x.onclick = () => { CAL.view = x.dataset.cv; store("opal_calv", CAL.view); subCalendar(); });
+  $$("[data-cw]").forEach(x => x.onclick = () => { const id = +x.dataset.cw; CAL.who = !id ? [] : CAL.who.includes(id) ? CAL.who.filter(w => w !== id) : [...CAL.who, id]; subCalendar(); });
+  $("#cadd").onclick = () => planSheet(null, CAL.view === "day" || CAL.sel ? (CAL.sel || CAL.at) : null);
+  $("#cmore").onclick = calMenu;
+  const q = $("#cq"); if (q) q.oninput = () => { CAL.q = q.value; paintCal(); };
+  try { CAL.items = await calItems(a, b); } catch (e) { $("#cbody").innerHTML = `<div class="card empty small">${esc(e.message)}</div>`; return; }
+  if (!$("#cbody")) return;
+  paintCal();
+}
+function wxFor(d) { const w = S.wx && (S.wx.days || []).find(x => x.day === dkey(d)); return w ? `<span class="wx" title="${esc(w.words)}">${esc(w.icon)} ${w.max}°</span>` : ""; }
+function paintCal() {
+  const body = $("#cbody"); if (!body) return;
+  const items = CAL.items.filter(visible), [a, b] = calRange(), today = sod(new Date());
+  if (CAL.view === "month") {
+    const cur = CAL.at.getMonth(); let cells = "";
+    for (let i = 0; i < 42; i++) {
+      const d = addD(a, i), its = items.filter(it => onDay(it, d)), sel = CAL.sel && dkey(CAL.sel) === dkey(d);
+      cells += `<button class="mc ${d.getMonth() !== cur ? "out" : ""} ${+d === +today ? "today" : ""} ${sel ? "sel" : ""}" data-day="${dkey(d)}"><div class="mc-h"><b>${d.getDate()}</b>${wxFor(d)}</div>
+        <div class="mc-ev">${its.slice(0, 3).map(it => `<span class="pill ${it.all_day ? "allday" : ""}" style="--c:${colorOf(it)}">${it.all_day ? "" : `<em>${hm(it.start).replace(/:00/, "")}</em>`}${esc(it.title)}</span>`).join("")}${its.length > 3 ? `<span class="more">+${its.length - 3} more</span>` : ""}</div>
+        <div class="mc-dots">${its.slice(0, 4).map(it => `<i style="background:${colorOf(it)}"></i>`).join("")}</div></button>`;
+    }
+    body.innerHTML = `<div class="card month2"><div class="mgrid2 mhead2">${DAYS.map(x => `<div>${narrow() ? x[0] : x}</div>`).join("")}</div><div class="mgrid2">${cells}</div></div>`;
+    $$("[data-day]", body).forEach(x => x.onclick = () => { CAL.sel = new Date(x.dataset.day + "T12:00:00"); $$("[data-day]", body).forEach(y => y.classList.toggle("sel", y === x)); dayList(CAL.sel); });
+    dayList(CAL.sel && CAL.sel >= a && CAL.sel < b ? CAL.sel : (today >= a && today < b ? today : addD(a, 7)));
+  } else if (CAL.view === "agenda" || (CAL.view === "week" && narrow())) {
+    let html = "", n = CAL.view === "week" ? 7 : 45;
+    for (let i = 0; i < n; i++) {
+      const d = addD(a, i), its = items.filter(it => onDay(it, d));
+      if (!its.length && CAL.view === "agenda") continue;
+      html += `<div class="ag-day ${+d === +today ? "today" : ""}"><div class="ag-h"><b>${+d === +today ? "Today" : +d === +addD(today, 1) ? "Tomorrow" : d.toLocaleDateString([], { weekday: "long" })}</b><span>${d.toLocaleDateString([], { day: "numeric", month: "long" })}</span>${wxFor(d)}</div>
+        ${its.length ? its.map(evRow).join("") : `<div class="ag-empty">Nothing planned</div>`}</div>`;
+    }
+    body.innerHTML = `<div class="card agenda">${html || `<div class="empty small">${CAL.q ? "No plans match that search." : "Nothing planned in the next six weeks."}</div>`}</div>`;
+    wireRows(body); $("#cside").innerHTML = "";
+  } else {
+    const days = CAL.view === "week" ? 7 : 1, H0 = 6, H1 = 23, PX = 44;
+    let cols = "", alld = "";
+    for (let i = 0; i < days; i++) {
+      const d = addD(a, i), its = items.filter(it => onDay(it, d));
+      alld += `<div class="tg-ad">${its.filter(it => it.all_day).map(it => `<button class="pill allday" style="--c:${colorOf(it)}" data-ev="${esc(it.id)}" data-st="${it.start}">${esc(it.title)}</button>`).join("")}</div>`;
+      const timed = its.filter(it => !it.all_day).map(it => { const s = Math.max(it.start, sod(d) / 1000 + H0 * 3600), e = Math.max(s + 1800, Math.min(it.end || it.start + 3600, sod(d) / 1000 + H1 * 3600)); return { it, s, e }; });
+      const lanes = []; timed.forEach(t => { let l = lanes.findIndex(end => end <= t.s); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = t.e; t.l = l; });
+      const L = Math.max(1, lanes.length), base = sod(d) / 1000 + H0 * 3600;
+      const nowLine = +sod(d) === +today ? (() => { const y = (Date.now() / 1000 - base) / 3600 * PX; return y > 0 && y < (H1 - H0) * PX ? `<div class="tg-now" style="top:${y}px"></div>` : ""; })() : "";
+      cols += `<div class="tg-col ${+sod(d) === +today ? "today" : ""}" data-col="${dkey(d)}">${nowLine}${timed.map(t => `<button class="tg-ev" data-ev="${esc(t.it.id)}" data-st="${t.it.start}" style="--c:${colorOf(t.it)};top:${(t.s - base) / 3600 * PX}px;height:${Math.max(22, (t.e - t.s) / 3600 * PX - 2)}px;left:${t.l / L * 100}%;width:${100 / L}%"><b>${esc(t.it.title)}</b><small>${hm(t.it.start)}</small></button>`).join("")}</div>`;
+    }
+    const heads = Array.from({ length: days }, (_, i) => { const d = addD(a, i); return `<div class="tg-dh ${+d === +today ? "today" : ""}" data-gotoday="${dkey(d)}"><small>${d.toLocaleDateString([], { weekday: "short" })}</small><b>${d.getDate()}</b>${wxFor(d)}</div>`; }).join("");
+    body.innerHTML = `<div class="card tgrid" style="--days:${days}"><div class="tg-head"><div></div>${heads}</div><div class="tg-allday"><div class="tg-lab">all day</div>${alld}</div>
+      <div class="tg-scroll"><div class="tg-body" style="height:${(H1 - H0) * PX}px"><div class="tg-hours">${Array.from({ length: H1 - H0 }, (_, i) => `<div style="height:${PX}px">${new Date(2000, 0, 1, H0 + i).toLocaleTimeString([], { hour: "numeric" })}</div>`).join("")}</div>${cols}</div></div></div>`;
+    wireRows(body);
+    $$("[data-gotoday]", body).forEach(x => x.onclick = () => { CAL.at = new Date(x.dataset.gotoday + "T12:00:00"); CAL.view = "day"; store("opal_calv", "day"); subCalendar(); });
+    $$("[data-col]", body).forEach(c => c.addEventListener("dblclick", e => { if (e.target !== c) return; const h = H0 + Math.floor(e.offsetY / PX); const d = new Date(c.dataset.col + "T00:00:00"); d.setHours(h); planSheet(null, d, true); }));
+    const sc = $(".tg-scroll", body); if (sc) sc.scrollTop = Math.max(0, ((new Date().getHours() || 8) - H0 - 1) * PX);
+    $("#cside").innerHTML = "";
+  }
+}
+function evRow(it) {
+  const who = (it.who || []).map(byId).filter(Boolean);
+  return `<button class="ev-row" data-ev="${esc(it.id)}" data-st="${it.start}" style="--c:${colorOf(it)}"><span class="ev-time">${it.all_day ? "All day" : hm(it.start)}${it.end && !it.all_day ? `<small>${hm(it.end)}</small>` : ""}</span>
+    <span class="grow"><b>${esc(it.title)}</b><small>${[it.kind === "birthday" ? "Birthday" : it.kind === "countdown" ? "Countdown" : it.kind === "reminder" ? "Reminder" : CATS[it.category || ""][1], it.location, it.repeat ? REPEAT_TXT[it.repeat] : ""].filter(Boolean).map(esc).join(" · ")}</small></span>
+    <span class="ev-who">${who.slice(0, 4).map(m => `<i title="${esc(m.name)}" style="background:${pcol(m.id)}">${esc(first(m.name)[0])}</i>`).join("")}</span></button>`;
+}
+function wireRows(root) { $$("[data-ev]", root).forEach(x => x.onclick = e => { e.stopPropagation(); const it = CAL.items.find(i => String(i.id) === x.dataset.ev && String(i.start) === x.dataset.st) || CAL.items.find(i => String(i.id) === x.dataset.ev); if (it) eventSheet(it); }); }
+function dayList(d) {
+  const side = $("#cside"); if (!side || !d) return;
+  const its = CAL.items.filter(visible).filter(it => onDay(it, d));
+  side.innerHTML = `<div class="card dayl"><div class="row between"><div><h3>${d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</h3><div class="tiny muted">${its.length ? `${its.length} thing${its.length === 1 ? "" : "s"}` : "Nothing planned"}</div></div><button class="btn sm" id="dadd">${I.plus} Add</button></div>
+    <div class="dayl-list">${its.map(evRow).join("")}</div></div>`;
+  wireRows(side); $("#dadd").onclick = () => planSheet(null, d);
+}
+
+/* ---- one plan: details, going or not, directions, edit */
+function eventSheet(it) {
+  const who = (it.who || []).map(byId).filter(Boolean), mine = it.by === S.me.id || meIs("parent");
+  if (it.kind !== "plan") {
+    return sheet(`<div class="ev-head" style="--c:${colorOf(it)}"><h2>${esc(it.title)}</h2><div class="muted small">${new Date(it.start * 1000).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${timeTxt(it)}</div></div>
+      <div class="acts">${it.kind === "countdown" ? `<button class="btn danger" id="cdel">Remove countdown</button>` : ""}<button class="btn primary" data-close>Close</button></div>`, (sc, close) => { const x = $("#cdel", sc); if (x) x.onclick = async () => { await go(() => api(`/api/countdowns/${it.cid}`, "DELETE"), "Removed"); close(); subCalendar(); }; });
+  }
+  const goingTxt = it.in.length ? it.in.map(id => byId(id)).filter(Boolean).map(m => first(m.name)).join(", ") : "Nobody yet";
+  sheet(`<div class="ev-head" style="--c:${colorOf(it)}"><div class="tiny muted" style="text-transform:uppercase;letter-spacing:.08em;font-weight:700">${esc(CATS[it.category || ""][1])}${it.repeat ? " · " + REPEAT_TXT[it.repeat] : ""}</div><h2>${esc(it.title)}</h2>
+      <div class="muted small">${new Date(it.start * 1000).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${timeTxt(it)}</div></div>
+    <dl class="ev-dl">
+      ${it.location ? `<div><dt>Where</dt><dd>${esc(it.location)} · <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(it.location)}">Directions</a></dd></div>` : ""}
+      ${who.length ? `<div><dt>Who</dt><dd class="row wrap" style="gap:6px">${who.map(m => `<span class="pchip on"><i style="background:${pcol(m.id)}"></i>${esc(first(m.name))}</span>`).join("")}</dd></div>` : ""}
+      <div><dt>Going</dt><dd>${esc(goingTxt)}${it.out.length ? ` <span class="muted">· can't: ${esc(it.out.map(byId).filter(Boolean).map(m => first(m.name)).join(", "))}</span>` : ""}</dd></div>
+      ${it.remind ? `<div><dt>Reminder</dt><dd>${it.remind >= 1440 ? it.remind / 1440 + " day before" : it.remind >= 60 ? it.remind / 60 + " h before" : it.remind + " min before"}</dd></div>` : ""}
+      ${it.note ? `<div><dt>Notes</dt><dd style="white-space:pre-wrap">${esc(it.note)}</dd></div>` : ""}
+      ${it.by ? `<div><dt>Added by</dt><dd>${esc((byId(it.by) || {}).name || "Someone")}${it.via ? " via " + esc(it.via) : ""}</dd></div>` : ""}
+    </dl>
+    <div class="seg" id="rsvp" style="margin-top:14px"><button data-r="in" class="${it.mine === "in" ? "on" : ""}">I'm going</button><button data-r="out" class="${it.mine === "out" ? "on" : ""}">Can't make it</button></div>
+    <div class="acts">${mine ? `<button class="btn danger" id="edel">Delete</button><button class="btn" id="eedit">Edit</button>` : ""}${inAndroid ? "" : `<button class="btn" id="eics">Add to my calendar</button>`}<button class="btn primary" data-close>Done</button></div>`, (sc, close) => {
+    $$("#rsvp button", sc).forEach(x => x.onclick = async () => { const ans = it.mine === x.dataset.r ? "" : x.dataset.r; if (await go(() => api(`/api/plans/${it.id}/rsvp`, "POST", { answer: ans }), ans === "in" ? "You're going" : ans === "out" ? "Marked as can't make it" : "Answer cleared")) { close(); subCalendar(); } });
+    const ed = $("#eedit", sc); if (ed) ed.onclick = () => { close(); planSheet(it); };
+    const ics = $("#eics", sc); if (ics) ics.onclick = () => saveIcs([it], it.title);
+    const dl = $("#edel", sc); if (dl) dl.onclick = async () => {
+      if (it.repeat) {
+        close();
+        sheet(`<h2>Delete a repeating plan</h2><p class="muted small">${esc(it.title)} repeats ${REPEAT_TXT[it.repeat].toLowerCase()}.</p><div class="acts"><button class="btn" id="d1">Just this one</button><button class="btn danger" id="dall">Every time</button></div>`, (s2, c2) => {
+          $("#d1", s2).onclick = async () => { await go(() => api(`/api/opal/plans/${it.id}`, "POST", { skip: it.start }), "Removed that day"); c2(); subCalendar(); };
+          $("#dall", s2).onclick = async () => { await go(() => api(`/api/opal/plans/${it.id}`, "DELETE"), "Deleted"); c2(); subCalendar(); };
+        });
+      } else if (await ask("Delete this plan?", it.title, "Delete")) { await go(() => api(`/api/opal/plans/${it.id}`, "DELETE"), "Deleted"); close(); subCalendar(); }
+    };
+  });
+}
+
+/* ---- add or edit a plan */
+const dIn = d => dkey(d), tIn = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+function planSheet(it, day, exact) {
+  const now = new Date(), st = it ? new Date(it.start * 1000) : (() => { const d = day ? new Date(day) : new Date(now); if (!exact) { if (day) d.setHours(18, 0, 0, 0); else { d.setHours(d.getHours() + 1, 0, 0, 0); } } return d; })();
+  const en = it && it.end ? new Date(it.end * 1000) : new Date(st.getTime() + 3600e3);
+  let who = it ? [...(it.who || [])] : [S.me.id], cat = it ? it.category || "" : "", allDay = it ? it.all_day : false;
+  sheet(`<h2>${it ? "Edit plan" : "New plan"}</h2>
+    <input class="field big" id="pt" maxlength="60" placeholder="What's happening?" value="${esc(it ? it.title : "")}" autocomplete="off">
+    <label class="row tog" style="margin-top:14px"><input type="checkbox" id="pad" ${allDay ? "checked" : ""}><span>All day</span></label>
+    <div class="pform">
+      <div><label class="lbl">Starts</label><div class="row"><input class="field" type="date" id="pd" value="${dIn(st)}"><input class="field ptime" type="time" id="ph" value="${tIn(st)}"></div></div>
+      <div><label class="lbl">Ends</label><div class="row"><input class="field" type="date" id="ped" value="${dIn(en)}"><input class="field ptime" type="time" id="peh" value="${tIn(en)}"></div></div>
+    </div>
+    <label class="lbl">Who's it for</label><div class="row wrap" id="pw" style="gap:6px">${S.members.map(m => `<button type="button" class="pchip ${who.includes(m.id) ? "on" : ""}" data-m="${m.id}"><i style="background:${pcol(m.id)}"></i>${esc(first(m.name))}</button>`).join("")}</div>
+    <label class="lbl">Kind</label><div class="row wrap" id="pc" style="gap:6px">${Object.entries(CATS).filter(([k]) => k).map(([k, [c, n]]) => `<button type="button" class="pchip ${cat === k ? "on" : ""}" data-c="${k}"><i style="background:${c}"></i>${n}</button>`).join("")}</div>
+    <div class="pform">
+      <div><label class="lbl">Repeats</label><select class="field" id="pr">${Object.entries(REPEAT_TXT).map(([k, t]) => `<option value="${k}" ${it && it.repeat === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div id="puw" class="${it && it.repeat ? "" : "hidden"}"><label class="lbl">Until (optional)</label><input class="field" type="date" id="pu" value="${it && it.until ? dIn(new Date(it.until * 1000)) : ""}"></div>
+    </div>
+    <div class="pform">
+      <div><label class="lbl">Where</label><input class="field" id="pl" maxlength="120" placeholder="Address or place" value="${esc(it ? it.location : "")}"></div>
+      <div><label class="lbl">Remind</label><select class="field" id="prm">${[[0, "No reminder"], [10, "10 min before"], [30, "30 min before"], [60, "1 hour before"], [180, "3 hours before"], [1440, "1 day before"]].map(([v, t]) => `<option value="${v}" ${it && it.remind === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+    </div>
+    <label class="lbl">Notes</label><textarea class="field" id="pn" maxlength="120" rows="2" placeholder="Bring shin pads, pick up at 5…">${esc(it ? it.note : "")}</textarea>
+    <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="psave">${it ? "Save changes" : "Add to calendar"}</button></div>`, (sc, close) => {
+    const pad = $("#pad", sc), times = () => $$(".ptime", sc).forEach(x => x.classList.toggle("hidden", pad.checked));
+    pad.onchange = times; times();
+    $("#pd", sc).onchange = () => { if ($("#ped", sc).value < $("#pd", sc).value) $("#ped", sc).value = $("#pd", sc).value; };
+    $("#ph", sc).onchange = () => { const [h, m] = $("#ph", sc).value.split(":").map(Number); const e = new Date(2000, 0, 1, h + 1, m); if ($("#ped", sc).value === $("#pd", sc).value) $("#peh", sc).value = tIn(e); };
+    $("#pr", sc).onchange = () => $("#puw", sc).classList.toggle("hidden", !$("#pr", sc).value);
+    $$("#pw [data-m]", sc).forEach(x => x.onclick = () => { const id = +x.dataset.m; who = who.includes(id) ? who.filter(w => w !== id) : [...who, id]; x.classList.toggle("on", who.includes(id)); });
+    $$("#pc [data-c]", sc).forEach(x => x.onclick = () => { cat = cat === x.dataset.c ? "" : x.dataset.c; $$("#pc [data-c]", sc).forEach(y => y.classList.toggle("on", y.dataset.c === cat)); });
+    setTimeout(() => $("#pt", sc).focus(), 50);
+    $("#psave", sc).onclick = async () => {
+      const ad = pad.checked;
+      let start = new Date(`${$("#pd", sc).value}T${ad ? "00:00" : $("#ph", sc).value || "00:00"}`).getTime() / 1000;
+      let end = new Date(`${$("#ped", sc).value}T${ad ? "23:59" : $("#peh", sc).value || "00:00"}`).getTime() / 1000;
+      if (!$("#pd", sc).value || isNaN(start)) return toast("Pick a day");
+      if (isNaN(end) || end <= start) end = ad ? start + 86340 : start + 3600;
+      if (it && it.repeat && it.base !== it.start) { const d = start - it.start; start = it.base + d; end = end - it.start + it.base; }      // a repeating plan keeps its first date: only the time moves
+      const body = { title: $("#pt", sc).value, start, end, all_day: ad, who, category: cat, repeat: $("#pr", sc).value, until: $("#pu", sc).value ? new Date($("#pu", sc).value + "T23:59").getTime() / 1000 : 0,
+        location: $("#pl", sc).value, remind: +$("#prm", sc).value, note: $("#pn", sc).value, emoji: it ? it.emoji : "📅" };
+      const r = await go(() => it ? api(`/api/opal/plans/${it.id}`, "POST", body) : api("/api/opal/plans", "POST", body), it ? "Saved" : "Added to the calendar");
+      if (!r) return;
+      close();
+      if (r.clashes && r.clashes.length) sheet(`<h2>Heads up: a clash</h2><p class="muted small">This overlaps with:</p><div class="list">${r.clashes.map(c => `<div class="item"><div class="grow"><div class="t1">${esc(c.title)}</div><div class="t2">${dayName(c.start)} · ${hm(c.start)} · ${c.who.map(byId).filter(Boolean).map(m => first(m.name)).join(", ")}</div></div></div>`).join("")}</div><div class="acts"><button class="btn primary" data-close>OK, keep both</button></div>`);
+      CAL.at = new Date(start * 1000); if (S.view === "family" && S.sub === "calendar") subCalendar();
+    };
+  });
+}
+
+/* ---- more: free evenings, countdown, import, export */
+function calMenu() {
+  sheet(`<h2>Calendar</h2><div class="list menu">
+      <button class="item" id="mfree">${I.check}<div class="grow"><div class="t1">Find a free evening</div><div class="t2">Evenings this week when nobody you pick is busy</div></div></button>
+      <button class="item" id="mcd">${I.clock}<div class="grow"><div class="t1">Add a countdown</div><div class="t2">Days until a trip, the holidays, a big day</div></div></button>
+      <label class="item" style="cursor:pointer">${I.download}<div class="grow"><div class="t1">Import a calendar file</div><div class="t2">An .ics file from Google Calendar, Outlook or Apple</div></div><input type="file" accept=".ics,text/calendar" id="mimp" hidden></label>
+      ${inAndroid ? "" : `<button class="item" id="mexp">${I.upload}<div class="grow"><div class="t1">Save the next 3 months</div><div class="t2">As an .ics file you can open in any calendar app</div></div></button>`}
+      <button class="item" id="mpr">${I.print}<div class="grow"><div class="t1">Print this view</div><div class="t2">For the fridge</div></div></button>
+    </div><div class="acts"><button class="btn" data-close>Close</button></div>`, (sc, close) => {
+    $("#mfree", sc).onclick = () => { close(); freeEvenings(); };
+    $("#mcd", sc).onclick = () => { close(); dateSheet("New countdown", "Summer trip", async (title, ts, emoji) => api("/api/countdowns", "POST", { title, at: ts, emoji }), subCalendar, true); };
+    $("#mimp", sc).onchange = async () => { const f = $("#mimp", sc).files[0]; if (!f) return; close(); importIcs(await f.text()); };
+    const ex = $("#mexp", sc); if (ex) ex.onclick = async () => { const a = sod(new Date()); const items = await calItems(a, addD(a, 92)).catch(() => []); saveIcs(items.filter(i => i.kind === "plan" || i.kind === "birthday"), "Opal family calendar"); close(); };
+    $("#mpr", sc).onclick = () => { close(); setTimeout(() => print(), 200); };
+  });
+}
+async function freeEvenings() {
+  const a = sod(new Date()), b = addD(a, 7);
+  const items = (await calItems(a, b).catch(() => [])).filter(i => i.kind === "plan" && !(i.all_day && i.category !== "travel"));
+  let pick = S.members.map(m => m.id);
+  const draw = sc => {
+    const rows = [];
+    for (let i = 0; i < 7; i++) {
+      const d = addD(a, i), s = new Date(d).setHours(17, 0, 0, 0) / 1000, e = new Date(d).setHours(21, 0, 0, 0) / 1000;
+      if (e < Date.now() / 1000) continue;
+      const busy = items.filter(it => it.start < e && (it.end || it.start + 3600) > s && (!it.who.length || it.who.some(w => pick.includes(w))));
+      rows.push(`<div class="item"><div class="grow"><div class="t1">${i === 0 ? "Tonight" : d.toLocaleDateString([], { weekday: "long" })}</div><div class="t2">${busy.length ? "Busy: " + esc(busy.map(x => x.title).join(", ")) : "Everyone free, 5 – 9 pm"}</div></div>${busy.length ? `<span class="tag">Busy</span>` : `<button class="btn sm primary" data-plan="${dkey(d)}">Plan</button>`}</div>`);
+    }
+    $("#frl", sc).innerHTML = rows.join("") || `<div class="empty small">No evenings left this week.</div>`;
+    $$("[data-plan]", sc).forEach(x => x.onclick = () => { $(".scrim").remove(); const d = new Date(x.dataset.plan + "T18:00:00"); planSheet(null, d, true); });
+  };
+  sheet(`<h2>Free evenings this week</h2><p class="muted small">Who needs to be free?</p><div class="row wrap" id="frw" style="gap:6px">${S.members.map(m => `<button class="pchip on" data-m="${m.id}"><i style="background:${pcol(m.id)}"></i>${esc(first(m.name))}</button>`).join("")}</div>
+    <div class="list" id="frl" style="margin-top:14px"></div><div class="acts"><button class="btn" data-close>Close</button></div>`, sc => {
+    $$("#frw [data-m]", sc).forEach(x => x.onclick = () => { const id = +x.dataset.m; pick = pick.includes(id) ? pick.filter(w => w !== id) : [...pick, id]; x.classList.toggle("on", pick.includes(id)); draw(sc); });
+    draw(sc);
+  });
+}
+function icsDate(ts, allDay) { const d = new Date(ts * 1000); return allDay ? dkey(d).replace(/-/g, "") : d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, ""); }
+function saveIcs(items, name) {
+  const esc2 = t => String(t || "").replace(/([,;\\])/g, "\\$1").replace(/\n/g, "\\n");
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Opal//Family calendar//EN", `X-WR-CALNAME:${esc2(name)}`];
+  for (const it of items) {
+    lines.push("BEGIN:VEVENT", `UID:opal-${it.id}-${Math.round(it.start)}@opal`, `DTSTAMP:${icsDate(Date.now() / 1000)}`);
+    if (it.all_day) { lines.push(`DTSTART;VALUE=DATE:${icsDate(it.start, true)}`, `DTEND;VALUE=DATE:${icsDate((it.end && it.end > it.start ? it.end : it.start) + 86400, true)}`); }
+    else lines.push(`DTSTART:${icsDate(it.start)}`, `DTEND:${icsDate(it.end || it.start + 3600)}`);
+    lines.push(`SUMMARY:${esc2(it.title)}`); if (it.location) lines.push(`LOCATION:${esc2(it.location)}`); if (it.note) lines.push(`DESCRIPTION:${esc2(it.note)}`);
+    lines.push("END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/calendar" })); a.download = (name || "opal").replace(/[^\w ]+/g, "").trim().replace(/ +/g, "-").toLowerCase() + ".ics"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function parseIcsDate(v, params) {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(v.trim()); if (!m) return null;
+  const allDay = !m[4] || /VALUE=DATE(?!-)/.test(params);
+  if (allDay) return { ts: new Date(+m[1], m[2] - 1, +m[3]).getTime() / 1000, allDay: true };
+  const args = [+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)];
+  return { ts: (m[7] ? Date.UTC(...args) : new Date(...args).getTime()) / 1000, allDay: false };
+}
+async function importIcs(text) {
+  const lines = text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/), evs = []; let cur = null;
+  for (const ln of lines) {
+    if (ln === "BEGIN:VEVENT") cur = {}; else if (ln === "END:VEVENT") { if (cur) evs.push(cur); cur = null; }
+    else if (cur) { const i = ln.indexOf(":"); if (i < 0) continue; const [k, ...p] = ln.slice(0, i).split(";"); cur[k.toUpperCase()] = { v: ln.slice(i + 1).replace(/\\n/g, "\n").replace(/\\([,;\\])/g, "$1"), p: p.join(";") }; }
+  }
+  const now = Date.now() / 1000, keep = [];
+  for (const e of evs) {
+    if (!e.DTSTART || !e.SUMMARY) continue;
+    const s = parseIcsDate(e.DTSTART.v, e.DTSTART.p); if (!s) continue;
+    const en = e.DTEND ? parseIcsDate(e.DTEND.v, e.DTEND.p) : null;
+    let repeat = "", until = 0;
+    if (e.RRULE) { const r = Object.fromEntries(e.RRULE.v.split(";").map(x => x.split("="))); repeat = r.FREQ === "DAILY" ? "daily" : r.FREQ === "WEEKLY" ? (r.INTERVAL === "2" ? "biweekly" : r.BYDAY === "MO,TU,WE,TH,FR" ? "weekdays" : "weekly") : r.FREQ === "MONTHLY" ? "monthly" : r.FREQ === "YEARLY" ? "yearly" : ""; if (r.UNTIL) { const u = parseIcsDate(r.UNTIL, ""); until = u ? u.ts : 0; } }
+    if (!repeat && (s.ts < now - 30 * 86400 || s.ts > now + 2 * 365 * 86400)) continue;
+    if (repeat && until && until < now) continue;
+    keep.push({ title: e.SUMMARY.v.slice(0, 60), start: s.ts, end: en ? (s.allDay ? en.ts - 60 : en.ts) : 0, all_day: s.allDay, location: e.LOCATION ? e.LOCATION.v.slice(0, 120) : "", note: e.DESCRIPTION ? e.DESCRIPTION.v.slice(0, 120) : "", repeat, until, who: [S.me.id] });
+  }
+  if (!keep.length) return toast("No upcoming plans found in that file");
+  if (!await ask(`Import ${Math.min(keep.length, 150)} plan${keep.length === 1 ? "" : "s"}?`, "They're added to the family calendar for you. You can edit who each one is for afterwards.", "Import")) return;
+  let ok = 0; for (const b of keep.slice(0, 150)) { try { await api("/api/opal/plans", "POST", b); ok++; } catch (e) { } }
+  toast(`Imported ${ok} plan${ok === 1 ? "" : "s"}`); subCalendar();
+}
+
+/* ================================================================ Opal 8.1: profiles a parent keeps */
+const PF = [["full_name", "Full name", "As on their passport"], ["dob", "Date of birth", ""], ["id_type", "ID type", "National ID, passport…"], ["id_number", "ID number", ""], ["school", "School", ""], ["grade", "Year / grade", ""],
+  ["teacher", "Teacher", ""], ["phone", "Phone", ""], ["address", "Address", ""], ["height", "Height", "e.g. 142 cm"], ["weight", "Weight", "e.g. 35 kg"], ["shoe", "Shoe size", ""], ["clothes", "Clothes size", "e.g. 9–10 years"],
+  ["allergy_food", "Foods to avoid", ""], ["likes", "Likes", "Favourite food, colour, hobbies"], ["notes", "Notes", ""]];
+const ageFrom = dob => { if (!dob) return null; const d = new Date(dob + "T12:00:00"), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--; return a; };
+async function subProfiles() {
+  const d = await api("/api/opal/profiles").catch(() => ({ profiles: [] })); if (!$("#sub")) return;
+  const list = d.profiles || [];
+  $("#sub").innerHTML = `<div class="note-bar">${I.lock}<div><b>${meIs("parent") ? "Only parents see this." : "Only you and your parents see your profile."}</b> ID numbers stay hidden until you tap Show. Opal never stores bank card details. <button class="link" data-goto="privacy">How Opal keeps things private</button></div></div>
+    <div class="profiles">${list.map(p => { const m = byId(p.member); if (!m) return ""; const x = p.data, age = ageFrom(x.dob);
+      return `<div class="card prof"><div class="row">${avatar(m)}<div class="grow"><h3>${esc(x.full_name || m.name)}</h3><div class="tiny muted">${[m.role === "parent" ? "Parent" : "Child", age != null ? `${age} years old` : "", x.dob ? "born " + new Date(x.dob + "T12:00:00").toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) : ""].filter(Boolean).join(" · ")}</div></div>${p.can_edit ? `<button class="btn sm" data-pedit="${m.id}">${Object.keys(x).length ? "Edit" : "Fill in"}</button>` : ""}</div>
+        ${Object.keys(x).length ? `<dl class="ev-dl prof-dl">${x.id_number ? `<div><dt>${esc(x.id_type || "ID number")}</dt><dd><span class="mono" id="idn${m.id}">${esc(x.id_number)}</span> <button class="link" data-reveal="${m.id}">Show</button></dd></div>` : ""}
+          ${PF.filter(([k]) => !["full_name", "dob", "id_type", "id_number"].includes(k) && x[k]).map(([k, l]) => `<div><dt>${l}</dt><dd>${k === "phone" ? `<a href="tel:${esc(x[k])}">${esc(x[k])}</a>` : esc(x[k])}</dd></div>`).join("")}</dl>` : `<div class="muted small" style="margin-top:10px">Nothing saved yet.</div>`}</div>`; }).join("")}</div>`;
+  hydrate($("#sub"));
+  $$("[data-goto]", $("#sub")).forEach(b => b.onclick = () => show(b.dataset.goto));
+  $$("[data-reveal]").forEach(b => b.onclick = async () => { const el = $("#idn" + b.dataset.reveal); if (b.textContent === "Hide") { subProfiles(); return; } const r = await go(() => api(`/api/opal/profiles/${b.dataset.reveal}/id`)); if (r) { el.textContent = r.id_number; b.textContent = "Hide"; setTimeout(() => { if (document.body.contains(el)) subProfiles(); }, 20000); } });
+  $$("[data-pedit]").forEach(b => b.onclick = () => {
+    const m = byId(+b.dataset.pedit), x = (list.find(p => p.member === m.id) || { data: {} }).data;
+    sheet(`<h2>${esc(first(m.name))}'s profile</h2><p class="muted small">Only parents${m.id === S.me.id && !meIs("parent") ? " and you" : ""} can see this. Please don't type card numbers: Opal refuses them.</p>
+      <div class="medform">${PF.map(([k, l, ph]) => `<div class="${["address", "likes", "notes", "full_name"].includes(k) ? "wide" : ""}"><label class="lbl">${l}</label><input class="field" data-k="${k}" ${k === "dob" ? 'type="date"' : k === "phone" ? 'type="tel"' : ""} value="${esc(x[k] || "")}" placeholder="${esc(ph)}" autocomplete="off"></div>`).join("")}</div>
+      <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pfok">Save</button></div>`, (sc, close) => {
+      $("#pfok", sc).onclick = async () => { const body = { member: m.id }; $$("[data-k]", sc).forEach(i => body[i.dataset.k] = i.value); if (await go(() => api("/api/opal/profiles", "POST", body), "Profile saved")) { close(); await refresh(); subProfiles(); } };
+    });
+  });
+}
+
+/* ================================================================ Opal 8.1: privacy, said plainly */
+const PRIVACY = [
+  ["Your family's data is your family's", "Opal has no ads and sells nothing to anyone. What you put in is only used to run Opal for your family."],
+  ["Location", "Only your family sees where you are. You can pause or turn it off any time in Settings. Opal keeps the trail for 7 days, then deletes it, and you can delete yours sooner."],
+  ["Profiles and ID numbers", "Only parents (and the person themselves) can see a profile. ID numbers are hidden until a parent taps Show, and hide again after 20 seconds."],
+  ["No bank cards, ever", "Opal doesn't ask for card details and refuses to save anything that looks like a card number, even in a note."],
+  ["Children can see what's shared", "Children see what their parents can see about them: their location, screen time and locks. Nothing is secret."],
+  ["Passwords", "Passwords are stored scrambled (hashed), never as plain text. Each extra device stays signed in for 30 days."],
+  ["Leaving", "Sign out removes Opal from one device. Leave the family (in Settings) deletes you, your location history, your profile and your Medical ID. When the last parent leaves, the whole family is deleted."],
+];
+const privacyHtml = () => `<ol class="priv">${PRIVACY.map(([t, d]) => `<li><b>${esc(t)}</b><p>${esc(d)}</p></li>`).join("")}</ol>`;
+function viewPrivacy() {
+  $("#main").innerHTML = `<div class="view" style="max-width:720px">${header("Privacy", "What Opal keeps, who sees it, and what it never does")}<div class="card">${privacyHtml()}</div>
+    <div class="acts"><button class="btn" id="pvback">Back to Settings</button></div></div>`;
+  wireHeader(); $("#pvback").onclick = () => show("settings");
 }
 
 async function start() {

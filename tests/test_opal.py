@@ -147,5 +147,42 @@ class Opal(unittest.TestCase):
         self.assertEqual(self.c.delete(f"/api/opal/challenges/{cid}", headers=self.kid).status_code, 403)
         self.assertEqual(self.c.delete(f"/api/opal/challenges/{cid}", headers=self.mum).status_code, 200)
 
+    def test_calendar_repeats_clashes_and_profiles(self):
+        import datetime
+        now = time.time()
+        t0 = now + 86400
+        r = self.c.post("/api/opal/plans", headers=self.mum, json={"title": "Football", "emoji": "⚽", "start": t0, "end": t0 + 3600, "who": [self.kid_id],
+                                                                   "repeat": "weekly", "category": "sport", "location": "Park", "remind": 30}).get_json()
+        pid = r["id"]; self.assertEqual(r["clashes"], [])
+        ev = self.c.get(f"/api/opal/calendar?from={now}&to={now + 28.5 * 86400}&tz=0", headers=self.kid).get_json()["events"]
+        foot = [e for e in ev if e["id"] == pid]
+        self.assertEqual(len(foot), 4); self.assertEqual(foot[1]["start"] - foot[0]["start"], 7 * 86400); self.assertEqual(foot[0]["end"] - foot[0]["start"], 3600)
+        self.assertEqual(foot[0]["location"], "Park"); self.assertEqual(foot[0]["who"], [self.kid_id])
+        later = self.c.get(f"/api/opal/calendar?from={now + 60 * 86400}&to={now + 90 * 86400}&tz=0", headers=self.kid).get_json()["events"]
+        self.assertTrue(any(e["id"] == pid for e in later), "a repeating plan shows months later")
+        c = self.c.post("/api/opal/plans", headers=self.mum, json={"title": "Dentist", "start": t0 + 1800, "end": t0 + 5400, "who": [self.kid_id]}).get_json()
+        self.assertEqual(c["clashes"][0]["id"], pid)
+        self.assertEqual(self.c.post(f"/api/opal/plans/{pid}", headers=self.mum, json={"skip": foot[1]["start"]}).status_code, 200)
+        ev = self.c.get(f"/api/opal/calendar?from={now}&to={now + 28.5 * 86400}&tz=0", headers=self.kid).get_json()["events"]
+        self.assertEqual(len([e for e in ev if e["id"] == pid]), 3, "just that one date skipped")
+        self.assertEqual(self.c.post(f"/api/opal/plans/{pid}", headers=self.kid, json={"title": "x", "start": t0}).status_code, 403)
+        self.assertEqual(self.c.post("/api/opal/plans", headers=self.mum, json={"title": "Bad", "start": t0, "end": t0 - 10}).status_code, 400)
+        self.assertEqual(self.c.delete(f"/api/opal/plans/{pid}", headers=self.mum).status_code, 200)
+        # profiles: parents see, ID masked, no card numbers, date of birth feeds birthdays
+        r = self.c.post("/api/opal/profiles", headers=self.mum, json={"member": self.kid_id, "full_name": "Sam Rivers", "dob": "2015-03-09", "id_number": "1234567890"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.c.post("/api/opal/profiles", headers=self.mum, json={"member": self.kid_id, "notes": "card 4111 1111 1111 1111"}).status_code, 400)
+        self.assertEqual(self.c.post("/api/opal/profiles", headers=self.kid, json={"member": self.mum_id, "full_name": "x"}).status_code, 403)
+        p = {x["member"]: x for x in self.c.get("/api/opal/profiles", headers=self.mum).get_json()["profiles"]}
+        self.assertEqual(p[self.kid_id]["data"]["id_number"], "••••••7890")
+        self.assertEqual(self.c.get(f"/api/opal/profiles/{self.kid_id}/id", headers=self.mum).get_json()["id_number"], "1234567890")
+        kidview = self.c.get("/api/opal/profiles", headers=self.kid).get_json()["profiles"]
+        self.assertEqual([x["member"] for x in kidview], [self.kid_id], "a child sees only their own")
+        self.assertEqual(self.c.get(f"/api/opal/profiles/{self.mum_id}/id", headers=self.kid).status_code, 404)
+        self.c.post("/api/opal/profiles", headers=self.mum, json={"member": self.kid_id, "full_name": "Sam Rivers", "dob": "2015-03-09", "id_number": "••••••7890"})
+        self.assertEqual(self.c.get(f"/api/opal/profiles/{self.kid_id}/id", headers=self.mum).get_json()["id_number"], "1234567890", "masked value kept the real one")
+        kid = next(m for m in self.c.get("/api/family", headers=self.mum).get_json()["members"] if m["id"] == self.kid_id)
+        self.assertEqual(kid["birthday"], "03-09")
+
 if __name__ == "__main__":
     unittest.main()
