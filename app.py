@@ -1,4 +1,4 @@
-"""Homebase server: the small, honest backend for the family app.
+"""Opal server: the small, honest backend for the family app.
 
 Principles baked in: everything shared is visible to the person sharing it, they can pause it any time and the family sees "paused",
 and there is no hidden mode. Parents never get silent access to a child's phone: location is shared by the app, check-ins, requests
@@ -32,91 +32,14 @@ import hubguard  # noqa: E402  (the owner's universal switches, kept in Cramly)
 hubguard.install(app, "homebase")
 app.config["MAX_CONTENT_LENGTH"] = 1536 * 1024                      # room for one chat photo (a JPEG up to 900 KB is about 1.2 MB as text); everything else is tiny
 VERSION_CODE = int(os.environ.get("APP_VERSION_CODE", "19"))      # what Android compares (a plain counter)
-VERSION_NAME = os.environ.get("APP_VERSION_NAME", "6.5")           # what people see: a whole number is a big update, a decimal is a small one
+VERSION_NAME = os.environ.get("APP_VERSION_NAME", "7.0")           # what people see: a whole number is a big update, a decimal is a small one
 CHANGELOG = [                                                         # newest first; shown on the install and update page
-    {"v": "6.5", "date": "1 Nov 2026", "title": "Mellow keeps itself free", "items": [
-        "Mellow now rests from midnight to 7 am, and a little longer if the month's free server time is running out, so it never goes offline.",
-        "A Mellow page left open with nobody using it rests too.",
-        "SOS and anything you do yourself always go through, any time.",
-    ]},
-    {"v": "6.4", "date": "24 Oct 2026", "title": "Mellow rests at night", "items": [
-        "From midnight to 6 am Mellow rests so it stays free: background updates, location and screen-time sends wait until 6 am.",
-        "SOS and anything you do yourself still go through at night, and Mellow works normally while it is open on your screen.",
-        "A parent lock that is already running at midnight keeps working through the night.",
-        "Smaller and lighter: the app download and updates come from a faster download server.",
-    ]},
-    {"v": "6.3", "date": "18 Oct 2026", "title": "Quran together, with Noor", "items": [
-        "New in More → Family: Quran (Noor). See what everyone in the family read in Noor, the Quran app: their streak, today's ayahs, last ayah, memorized surahs and recitation scores.",
-        "Parents can give reading, memorizing and revising tasks for any surah and ayahs. They show up in Noor, and the family hears when one is done, with the recitation score.",
-        "Link Noor to your Mellow account in one tap, so a new phone gets your Noor progress back.",
-    ]},
-    {"v": "6.2", "date": "18 Oct 2026", "title": "The map really loads now", "items": [
-        "Fixed the map staying blank: it opened far away and slid across to your family, downloading hundreds of map pieces on the way, so yours never arrived. It now opens straight on your family.",
-        "New people are no longer told \"Homebase has a new name\" when they never used Homebase.",
-        "The welcome screen shows the Mellow logo.",
-    ]},
-    {"v": "6.1", "date": "17 Oct 2026", "title": "The map works again", "items": [
-        "Fixed the map showing \"API key required\": the map style used since 4.0 started asking for a paid key, so Mellow is back on OpenStreetMap, with a night version for the dark look.",
-        "The share-my-trip page uses the same free map.",
-        "Fixed calls saying \"busy\" for ever after a call dropped: the phone now tells Mellow when a call drops, and an old stuck call is cleared when someone calls again.",
-    ]},
-    {"v": "6.0", "date": "17 Oct 2026", "big": True, "title": "Calmer, tidier, and updates in one tap", "items": [
-        "A calm new look with no busy lines, and Dark is now the main look (White is still in Settings).",
-        "More is organised into four tabs: Me, Family, Safety and Settings, with tidy tiles instead of a long list.",
-        "Updates download and install inside the app: tap Update now, then Install. No browser or Downloads folder.",
-        "Mellow asks for your birthday and year once, shows ages on family cards, and says how old someone is turning.",
-        "A smoother five-second opening animation.",
-        "On Windows: video calls in the web app, Pocket money, Album, Kudos, Homework, Moods, Countdowns, Weather, Safe Walk and Share my trip in the web app, a new Mellow icon, and the Windows tracker is now called Mellow (it updates itself).",
-    ]},
-    {"v": "5.0", "date": "17 Oct 2026", "big": True, "title": "The biggest update yet: 20 new things", "items": [
-        "Safe Walk: share live until you get there; the family is told if you stop moving or are late.",
-        "Tell me when they get there: a parent is told when a child reaches a place, or if they have not by a time.",
-        "Speed alerts for new drivers, with the limit shown to the child.",
-        "Find my phone: make your phone (or your child's) ring loudly, even on silent.",
-        "Share my trip: a live-location link for someone outside the family that runs out by itself.",
-        "Day timeline: where someone arrived and left today.",
-        "Pocket money wallet with requests, and savings goals.",
-        "Mood check-ins, with a private option; parents hear if a child is having a hard day.",
-        "Kudos and the star of the week, plus badges you earn from what you already do.",
-        "Family photo album (photos from the family chat go in by themselves) and voice notes in chat.",
-        "Homework tracker with reminders, family countdowns, a trusted adults list, and bedtime wind-down reminders.",
-        "Weather for Home on the Home tab, a home-screen family widget, and SOS, Critical Check-In, zone answers and safety alerts in the web app too.",
-    ]},
-    {"v": "4.0", "date": "17 Oct 2026", "big": True, "title": "The humongous update: safety, zones, a new look and a welcome animation", "items": [
-        "SOS: a big button on Home and a home-screen widget. It sounds a loud alarm on parents' phones and sends live location every 10 seconds for 30 minutes, even if sharing was paused. \"I'm OK\" ends it.",
-        "Critical Check-In: a parent can make a child's phone ring through silent until they tap I'm OK. The child can switch this off in What parents can do, and parents see that.",
-        "Zones: children can ask for a place (school, Grandma's) and a parent says yes. Everyone is told when someone arrives or leaves.",
-        "Running late works out an ETA from where you are to Home and shows it on the map.",
-        "Safety alerts: a message in Mellow that looks like bullying, self-harm, adult content or grooming alerts a child's parents (only that message, never a log of everything).",
-        "Safe browsing: a family web filter (adult content and malware) that also works in private tabs, with its on or off status shown to parents.",
-        "Parents are told when a child's phone goes offline for 20 minutes, and when it is back.",
-        "Battery saver: location is sent every 15 minutes under 20% battery (every 2 minutes otherwise); SOS always sends live.",
-        "A clearer map, a bolder background, and tidier calls and chats.",
-    ]},
-    {"v": "3.0", "date": "16 Oct 2026", "big": True, "title": "Recipes, fun, and calls that connect", "items": [
-        "Search recipes inside Mellow (Home, Plan, and the web app). Pick one and it goes on the meal plan with its ingredients and method; anyone can open it in Platter.",
-        "Children can suggest recipes and meals. Parents get a notice and say yes or not now.",
-        "Fun: whose turn is it, coin, dice, would you rather, send a compliment, surprise dinner.",
-        "Fixed calls failing to connect: the call details were being cut short once video was added.",
-    ]},
-    {"v": "2.3", "date": "16 Oct 2026", "title": "Works with no signal", "items": [
-        "Messages, check-ins and SOS written offline are kept and sent by themselves when the signal comes back.",
-        "Plans, meals and the family list are saved on the phone so the tabs are never empty.",
-        "Emergency card (works offline, saved on the phone only) and a Pocket with a break timer and private notes.",
-    ]},
-    {"v": "2.2", "date": "16 Oct 2026", "title": "Link Platter and Scout", "items": [
-        "A popup for parents that explains how to install and link Platter and Scout, with clearer steps in More.",
-        "Platter and Scout now call the family app Mellow.",
-    ]},
-    {"v": "2.1", "date": "16 Oct 2026", "title": "Welcome, and Mellow on Windows", "items": [
-        "A one-time welcome popup on Android and the web.",
-        "The web version (for Windows) is now Mellow too: new name, black and white contour look, new icons.",
-    ]},
-    {"v": "2.0", "date": "16 Oct 2026", "big": True, "title": "Homebase becomes Mellow", "items": [
-        "New name, and a black and white look on a contour-line background (White is the main look, Dark is in Settings).",
-        "Five tabs: Home, Map, Plan, Chat and More. Messages laid out like a phone's own messages app.",
-        "Meals with recipes and who is cooking, friend groups with a mild-words filter, stickers and GIFs that move, family games, Directions on plans.",
-        "Photos in messages, a new call screen, video calls, and profile pictures taken in the app with a face check.",
+    {"v": "7.0", "date": "5 Dec 2026", "big": True, "title": "Meet Opal", "items": [
+        "The family app is rebuilt from scratch and called Opal, with a calm new look in dark and light.",
+        "Smart routines: when someone arrives somewhere or at a set time, Opal can pause games, lock devices or tell someone.",
+        "Ask Opal: an assistant that knows where everyone is and what is planned, and sets reminders, jobs and plans for you.",
+        "A weekly family report every Sunday: screen time, jobs, places and highlights.",
+        "Screen time on Windows works again: the tracker was stuck re-installing itself and never counted.",
     ]},
 ]
 KEEP_LOCATIONS_DAYS = 7
@@ -656,7 +579,7 @@ def set_avatar():
     if len(blob) > 200 * 1024:
         return err("That photo is too big. Pick a smaller one.")
     if not any(blob.startswith(magic) for magic in AVATAR_MAGIC):
-        return err("That is not a photo Homebase can use (use a normal JPEG or PNG).")
+        return err("That is not a photo Opal can use (use a normal JPEG or PNG).")
     db.run(update(db.members).where(db.members.c.id == g.m["id"]).values(avatar=_b64.b64encode(blob).decode(), avatar_at=time.time()))
     row = db.one(select(db.members).where(db.members.c.id == g.m["id"]))
     push_family(g.m["family_id"], "member", {"id": g.m["id"], "avatar": f"/api/avatar/{g.m['id']}?v={int(row['avatar_at'])}"})
@@ -705,7 +628,7 @@ def upload_image():
         return err("That photo is too big. Pick a smaller one.")
     mime = next((m for magic, m in IMAGE_MAGIC.items() if blob.startswith(magic)), None)
     if not mime:
-        return err("That is not a photo Homebase can use (use a normal JPEG or PNG).")
+        return err("That is not a photo Opal can use (use a normal JPEG or PNG).")
     fid, t = g.m["family_id"], db.message_images.c
     token = secrets.token_urlsafe(16)
     db.run(insert(db.message_images).values(token=token, family_id=fid, from_id=g.m["id"], mime=mime, data=_b64.b64encode(blob).decode(), created=time.time()))
@@ -745,7 +668,7 @@ def device_claim():
     code = re.sub(r"\D", "", str(b.get("code") or ""))
     row = db.one(select(db.pair_codes).where(db.pair_codes.c.code == code)) if code else None
     if not row or row["expires"] < time.time():
-        return err("That code is wrong or has run out. Make a new one in Homebase.", 400)
+        return err("That code is wrong or has run out. Make a new one in Opal.", 400)
     db.run(delete(db.pair_codes).where(db.pair_codes.c.code == code))
     m = db.one(select(db.members).where(db.members.c.id == row["member_id"]))
     token = secrets.token_urlsafe(32)
@@ -1258,7 +1181,7 @@ def admin_announce():
         mid = say(f["id"], 0, f"📢 Announcement: {text}", kind="system")
         row = db.one(select(db.messages).where(db.messages.c.id == mid))
         for m in family_members(f["id"]):
-            push(m["id"], "message", {**msg_view(row), "name": "Homebase", "emoji": "📢", "quiet": False, "urgent": False})
+            push(m["id"], "message", {**msg_view(row), "name": "Opal", "emoji": "📢", "quiet": False, "urgent": False})
     return jsonify(ok=True, families=len(fams))
 
 
@@ -1509,7 +1432,7 @@ def windows_version():
 @app.get("/download/windows")
 def download_windows():
     """The Windows tracker: one program for everyone. It links itself with the 6-digit code from Homebase."""
-    return send_from_directory(os.path.join(BASE, "windows"), "HomebaseTracker.exe", as_attachment=True, mimetype="application/octet-stream", max_age=0)
+    return send_from_directory(os.path.join(BASE, "windows"), "HomebaseTracker.exe", as_attachment=True, download_name="Opal.exe", mimetype="application/octet-stream", max_age=0)
 
 
 @app.delete("/api/screentime")
@@ -2915,7 +2838,7 @@ def add_integration():
     key = "hbk_" + secrets.token_urlsafe(24)
     scopes = APP_SCOPES.get(name, "meals")
     iid = db.run(insert(db.integrations).values(family_id=fid, name=name, key_hash=db.hash_token(key), created_by=g.m["id"], created=time.time(), scopes=scopes))
-    say(fid, g.m["id"], f"{g.m['name']} linked {name} to the family meal plan" if scopes == "meals" else f"{g.m['name']} linked {name} to Homebase")
+    say(fid, g.m["id"], f"{g.m['name']} linked {name} to the family meal plan" if scopes == "meals" else f"{g.m['name']} linked {name} to Opal")
     return jsonify(id=iid, name=name, key=key, scopes=scopes.split(","))
 
 
@@ -2945,7 +2868,7 @@ def ext_guard(scope):
     """(the linked app, None) when the key is good and allowed to do this, else (None, the answer to send back)."""
     row = ext_app()
     if not row:
-        return None, err("This link is not valid any more. Link it again from Homebase.", 401)
+        return None, err("This link is not valid any more. Link it again from Opal.", 401)
     if scope not in (row["scopes"] or "meals").split(","):
         return None, err("This link is not allowed to do that.", 403)
     return row, None
@@ -2974,7 +2897,7 @@ def ext_preflight(rest):
 def ext_ping():
     row = ext_app()
     if not row:
-        return err("This link is not valid any more. Link it again from Homebase.", 401)
+        return err("This link is not valid any more. Link it again from Opal.", 401)
     fam = db.one(select(db.families).where(db.families.c.id == row["family_id"]))
     return jsonify(family=fam["name"], app=row["name"], scopes=(row["scopes"] or "meals").split(","))
 
@@ -3151,7 +3074,7 @@ def ext_game_started():
     t = db.game_links.c
     row = db.one(select(db.game_links).where(t.token_hash == db.hash_token(token)))
     if not row or row["used"] or row["expires"] < time.time():
-        return err("This game link has run out. Start the game again from Homebase.", 401)
+        return err("This game link has run out. Start the game again from Opal.", 401)
     member = db.one(select(db.members).where(db.members.c.id == row["member_id"], db.members.c.family_id == row["family_id"]))
     game = FAMILY_GAMES.get(row["game"])
     if not member or not game:
@@ -3165,7 +3088,7 @@ def ext_game_started():
     return jsonify(ok=True)
 
 
-# ======================================================================= Mellow 5.0
+# ======================================================================= Opal 5.0
 def kids_of(m):
     return [k for k in family_members(m["family_id"]) if k["role"] == "child"]
 
@@ -3244,7 +3167,7 @@ def upload_audio():
         return err("That voice note is too long. Keep it under a minute.")
     mime = "audio/mp4" if blob[4:8] == b"ftyp" else "audio/ogg" if blob.startswith(b"OggS") else "audio/amr" if blob.startswith(b"#!AMR") else None
     if not mime:
-        return err("That is not a voice note Mellow can play.")
+        return err("That is not a voice note Opal can play.")
     token = secrets.token_urlsafe(16)
     db.run(insert(db.message_images).values(token=token, family_id=g.m["family_id"], from_id=g.m["id"], mime=mime, data=_b64.b64encode(blob).decode(), created=time.time()))
     return jsonify(url=f"/api/img/{token}")
@@ -3897,15 +3820,15 @@ def vapid_pair():
 
 def web_note(kind, p):
     """What to say on the lock screen for an event, or None for the quiet bookkeeping ones (locations, refreshes)."""
-    name = p.get("name") or "Homebase"
+    name = p.get("name") or "Opal"
     if kind == "message":
         mk = p.get("kind")
         if mk == "system" or (p.get("quiet") and mk not in ("sos", "pickup")):
             return None
         if mk == "sos":
-            return {"title": f"\U0001F6A8 {name} needs help", "body": p.get("body") or "Open Homebase to see where they are.", "tag": "sos", "urgent": True}
+            return {"title": f"\U0001F6A8 {name} needs help", "body": p.get("body") or "Open Opal to see where they are.", "tag": "sos", "urgent": True}
         if mk == "pickup":
-            return {"title": f"\U0001F697 {name} needs a pickup", "body": p.get("body") or "Open Homebase to see where they are.", "tag": "pickup", "urgent": True}
+            return {"title": f"\U0001F697 {name} needs a pickup", "body": p.get("body") or "Open Opal to see where they are.", "tag": "pickup", "urgent": True}
         if mk == "heart":
             return {"title": f"\u2764\ufe0f {name}", "body": "is thinking of you", "tag": f"msg-{p.get('from')}"}
         if mk == "gif":
@@ -3915,16 +3838,16 @@ def web_note(kind, p):
         if mk == "image":
             return {"title": name, "body": "\U0001F4F7 sent a photo", "tag": f"msg-{p.get('from')}"}
         if mk == "game":
-            return {"title": f"\U0001F3AE {name}", "body": p.get("body") or "A family game has started. Open Homebase to join.", "tag": "game"}
+            return {"title": f"\U0001F3AE {name}", "body": p.get("body") or "A family game has started. Open Opal to join.", "tag": "game"}
         return {"title": name, "body": p.get("body") or "", "tag": f"msg-{p.get('from')}"}
     if kind == "call":
-        return {"title": f"\U0001F4DE {name} is calling", "body": "Open Homebase to answer", "tag": f"call-{p.get('id')}", "urgent": True}
+        return {"title": f"\U0001F4DE {name} is calling", "body": "Open Opal to answer", "tag": f"call-{p.get('id')}", "urgent": True}
     if kind == "ping":
-        return {"title": f"\U0001F4CD {name} asks where you are", "body": "Open Homebase to answer, or say not now.", "tag": f"ping-{p.get('id')}"}
+        return {"title": f"\U0001F4CD {name} asks where you are", "body": "Open Opal to answer, or say not now.", "tag": f"ping-{p.get('id')}"}
     if kind in ("walk_late", "walk_still", "expect_late", "speeding", "ring", "walk", "walk_done", "expect_ok", "kudos", "bedtime", "homework_due", "wallet_request"):
         return {"title": p.get("title") or name, "body": p.get("text") or "", "tag": f"{kind}-{p.get('member') or p.get('id') or ''}", "urgent": kind in ("walk_late", "walk_still", "expect_late", "speeding", "ring")}
     if kind == "risk_alert":
-        return {"title": f"\u26a0\ufe0f Safety alert for {p.get('name')}", "body": f"A message looked like {p.get('what')}. Open Mellow to see it.", "tag": f"risk-{p.get('id')}", "urgent": True}
+        return {"title": f"\u26a0\ufe0f Safety alert for {p.get('name')}", "body": f"A message looked like {p.get('what')}. Open Opal to see it.", "tag": f"risk-{p.get('id')}", "urgent": True}
     if kind == "zone_request":
         return {"title": f"\U0001F4CD {name} asks for a zone", "body": p.get("place") or "", "tag": f"zone-{p.get('id')}"}
     if kind == "offline":
@@ -3932,7 +3855,7 @@ def web_note(kind, p):
     if kind == "online":
         return {"title": f"\u2705 {name}'s phone is back online", "body": "", "tag": f"off-{p.get('member')}"}
     if kind == "critical":
-        return {"title": f"\U0001F6A8 {name} needs you to check in", "body": "Open Mellow and tap I'm OK.", "tag": "critical", "urgent": True}
+        return {"title": f"\U0001F6A8 {name} needs you to check in", "body": "Open Opal and tap I'm OK.", "tag": "critical", "urgent": True}
     if kind == "critical_ok":
         return {"title": f"\u2705 {name} is OK", "body": "They answered your Critical Check-In.", "tag": f"crit-{p.get('member')}"}
     if kind == "meal_suggest":
@@ -3956,9 +3879,9 @@ def web_note(kind, p):
     if kind == "gmessage":
         return {"title": f"{name} \u00b7 {p.get('group') or 'friends'}", "body": p.get("body") if p.get("kind") != "gif" else "\U0001F39E\ufe0f sent a GIF", "tag": f"group-{p.get('gid')}"}
     if kind == "group_flag":
-        return {"title": f"\u26a0\ufe0f {name}'s message was censored", "body": f"In {p.get('group')}: {p.get('cat') or 'rude'} language. Open Homebase to read it.", "tag": f"flag-{p.get('gid')}", "urgent": True}
+        return {"title": f"\u26a0\ufe0f {name}'s message was censored", "body": f"In {p.get('group')}: {p.get('cat') or 'rude'} language. Open Opal to read it.", "tag": f"flag-{p.get('gid')}", "urgent": True}
     if kind == "group_request":
-        return {"title": f"\U0001F465 {name} wants to join {p.get('group')}", "body": "Open Homebase to say yes or not now.", "tag": f"request-{p.get('gid')}"}
+        return {"title": f"\U0001F465 {name} wants to join {p.get('group')}", "body": "Open Opal to say yes or not now.", "tag": f"request-{p.get('gid')}"}
     if kind == "notice" and p.get("text"):
         return {"title": f"\U0001F4E2 {name}", "body": p["text"], "tag": "notice"}
     return None
@@ -4044,7 +3967,7 @@ def calendar_file():
     fid, now = g.m["family_id"], time.time()
     fam = db.one(select(db.families).where(db.families.c.id == fid))
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(now))
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Homebase//Family//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:" + ics_text(f"{fam['name']} (Homebase)")]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Opal//Family//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:" + ics_text(f"{fam['name']} (Opal)")]
     for r in db.many(select(db.plans).where(db.plans.c.family_id == fid, db.plans.c.start >= now - 86400, db.plans.c.start < now + 365 * 86400).order_by(db.plans.c.start).limit(500)):
         lines += ["BEGIN:VEVENT", f"UID:plan-{r['id']}@homebase", f"DTSTAMP:{stamp}", "DTSTART:" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(r["start"])),
                   "DTEND:" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(r["start"] + 3600)), "SUMMARY:" + ics_text(f"{r['emoji']} {r['title']}".strip())]
@@ -4100,7 +4023,7 @@ def clear_notice():
     return jsonify(ok=True)
 
 
-# ---------------------------------------------------------------- "please update Homebase": one clear message, not a pile of pop-ups
+# ---------------------------------------------------------------- "please update Opal": one clear message, not a pile of pop-ups
 @app.post("/api/members/<int:mid>/update-nudge")
 @parent_only
 def update_nudge(mid):
@@ -4112,7 +4035,7 @@ def update_nudge(mid):
     if limited(f"updnudge:{target['id']}", 1, window=1800):
         return err(f"{target['name']} was asked a moment ago. Give it half an hour.", 429)
     scheme = (request.headers.get("X-Forwarded-Proto") or request.scheme).split(",")[0].strip()
-    body = f"\U0001F4F2 Please update Homebase. On Android open {scheme}://{request.host}/download and install it. Windows computers update by themselves."
+    body = f"\U0001F4F2 Please update Opal. On Android open {scheme}://{request.host}/download and install it. Windows computers update by themselves."
     msg_id = say(g.m["family_id"], g.m["id"], body, kind="text", to_id=target["id"])
     row = db.one(select(db.messages).where(db.messages.c.id == msg_id))
     push(target["id"], "message", {**msg_view(row), "name": g.m["name"], "emoji": g.m["emoji"], "quiet": in_quiet(target), "urgent": False})
@@ -4368,11 +4291,11 @@ def call_ice(cid):
     return jsonify(ok=True)
 
 
-# ---------------------------------------------------------------- the website: what Homebase is, and the app download
+# ---------------------------------------------------------------- the website: what Opal is, and the app download
 @app.get("/")
 def home():
-    has_apk = os.path.exists(os.path.join(BASE, "static", "homebase.apk"))
-    return render_template("index.html", has_apk=has_apk, version=VERSION_CODE, version_name=VERSION_NAME)
+    """Opal itself: new visitors see its welcome screen (join or start a family), signed-in people go straight in."""
+    return redirect("/app" + (("?" + request.query_string.decode()) if request.query_string else ""))
 
 
 @app.get("/app")
@@ -4402,8 +4325,8 @@ def update_page():
 
 @app.get("/iphone")
 def iphone_page():
-    """How to put Homebase on an iPhone or iPad (a Home Screen app, with alerts), and what Apple does not allow."""
-    return render_template("iphone.html", version=VERSION_CODE)
+    """Opal has no iPhone app: the page now just opens Opal on the web."""
+    return redirect("/app")
 
 
 @app.get("/qr.svg")
@@ -4459,7 +4382,7 @@ def noor_need(fn):
     def wrapped(*a, **k):
         m, row = noor_member()
         if not m:
-            return err("This Noor link is not valid any more. Link Noor again from Mellow.", 401)
+            return err("This Noor link is not valid any more. Link Noor again from Opal.", 401)
         g.m, g.noor = m, row
         return fn(*a, **k)
     wrapped.__name__ = fn.__name__
@@ -4467,7 +4390,7 @@ def noor_need(fn):
 
 
 # ---------------------------------------------------------------- the free-hours budget
-# Render gives one free pool of 750 hours a month to every app together, and a server only uses hours while it is awake. Mellow's
+# Render gives one free pool of 750 hours a month to every app together, and a server only uses hours while it is awake. Opal's
 # devices would keep it awake all month, so it keeps to a budget: it counts its own awake time, and every reply tells the devices when
 # to rest (no background traffic), so the server can fall asleep. Anything a person does on purpose, and SOS, always goes through.
 REST_TO = int(os.environ.get("REST_TO", "7"))                          # devices rest from midnight to this hour (their own clock)
@@ -4608,7 +4531,7 @@ def khatma_act(m, d):
         if k and not k["done_at"]:
             return err("Your family already has a khatma going.")
         db.run(insert(db.noor_khatmas).values(family_id=fid, by_id=m["id"], created=time.time()))
-        say(fid, 0, f"\U0001F4D6 {m['name']} started a family khatma: pick a juz in Noor or Mellow")
+        say(fid, 0, f"\U0001F4D6 {m['name']} started a family khatma: pick a juz in Noor or Opal")
         return jsonify(ok=True)
     if not k or k["done_at"]:
         return err("Start a family khatma first.")
@@ -4697,7 +4620,7 @@ def finish_task(m, tid, score=-1):
     return jsonify(ok=True)
 
 
-# --- from Mellow (the family's own sign-in)
+# --- from Opal (the family's own sign-in)
 @app.post("/api/noor/code")
 @need
 def noor_code():
@@ -4754,7 +4677,7 @@ def noor_exchange():
         return err("Slow down a little.", 429)
     c = db.one(select(db.noor_codes).where(db.noor_codes.c.code_hash == db.hash_token(code))) if code else None
     if not c or c["used"] or c["expires"] < time.time():
-        return err("This link has expired. Open Mellow and link Noor again.", 400)
+        return err("This link has expired. Open Opal and link Noor again.", 400)
     db.run(update(db.noor_codes).where(db.noor_codes.c.id == c["id"]).values(used=True))
     m = db.one(select(db.members).where(db.members.c.id == c["member_id"]))
     if not m:

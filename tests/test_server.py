@@ -287,7 +287,7 @@ class Misc(Base):
         self.assertEqual(db.many(db.select(db.families).where(db.families.c.id == fid)), [])
 
     def test_the_website_and_health(self):
-        self.assertEqual(self.c.get("/").status_code, 200)
+        self.assertEqual(self.c.get("/").headers["Location"], "/app")                # the address opens Opal itself
         self.assertEqual(self.c.get("/health").get_json()["ok"], True)
         web = self.c.get("/app")                                              # the laptop version
         self.assertEqual(web.status_code, 200)
@@ -608,7 +608,7 @@ class WindowsDownload(Base):
         r = self.c.get("/download/windows")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.get_data()[:2], b"MZ")                                                      # a real Windows program
-        self.assertIn("HomebaseTracker.exe", r.headers["Content-Disposition"])
+        self.assertIn("Opal.exe", r.headers["Content-Disposition"])
 
 
 class DeviceStatus(Base):
@@ -1360,10 +1360,10 @@ class UpdateNudge(Base):
         self.assertEqual(self.nudge(self.mum, self.kid_id).status_code, 200)
         told = [e["payload"] for e in self.events(self.kid) if e["type"] == "message" and "/download" in e["payload"]["body"]]
         self.assertEqual((len(told), told[0]["name"], told[0]["kind"], told[0]["to"]), (1, "Mum", "text", self.kid_id))
-        self.assertIn("Please update Homebase", told[0]["body"])
+        self.assertIn("Please update Opal", told[0]["body"])
         self.assertFalse(any("/download" in e["payload"].get("body", "") for e in self.events(dad) if e["type"] == "message"), "nobody else is buzzed")
         thread = self.get(self.kid, f"/api/messages?with={self.mum_id}").get_json()["messages"]
-        self.assertTrue(any("update Homebase" in m["body"] for m in thread), "it is in their chat too")
+        self.assertTrue(any("update Opal" in m["body"] for m in thread), "it is in their chat too")
 
     def test_it_is_capped_so_it_cannot_become_spam(self):
         self.assertEqual(self.nudge(self.mum, self.kid_id).status_code, 200)
@@ -1568,12 +1568,8 @@ class WebPush(Base):
 
 class IPhonePages(Base):
     def test_the_iphone_page_explains_the_steps_and_the_limits(self):
-        r = self.c.get("/iphone")
-        self.assertEqual(r.status_code, 200)
-        text = r.get_data(as_text=True)
-        for needle in ("Add to Home Screen", "Safari", "iOS 16.4", "/qr.svg", "does not allow"):
-            self.assertIn(needle, text)
-        self.assertNotIn("5b93ff", text.lower(), "no blue")
+        r = self.c.get("/iphone")                                       # Opal has no iPhone app: the old page opens Opal on the web
+        self.assertEqual((r.status_code, r.headers["Location"]), (302, "/app"))
 
     def test_the_qr_code_opens_this_servers_app(self):
         r = self.c.get("/qr.svg", headers={"X-Forwarded-Proto": "https", "Host": "family.example.org"})
@@ -2398,7 +2394,7 @@ class UpdateLog(Base):
         html = page.get_data(as_text=True)
         page.close()
         self.assertIn("Update log", html)
-        self.assertIn(f"Mellow {server.VERSION_NAME}", html)
+        self.assertIn(f"Opal {server.VERSION_NAME}", html)
         for u in server.CHANGELOG:
             self.assertIn(u["v"], html)
         self.assertEqual(server.CHANGELOG[0]["v"], server.VERSION_NAME, "the newest entry is the current version")

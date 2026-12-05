@@ -107,7 +107,7 @@ function welcome(mode = "start") {
       <label class="lbl">Your name</label><input class="field" name="name" maxlength="30" required>
       <label class="lbl">Your emoji</label><div class="row wrap" id="emos">${["👩", "👨", "🧒", "👧", "👦", "👵", "👴", "🧑", "🐱", "🦊"].map((e, i) => `<button type="button" class="chip ${i === 0 ? "on" : ""}" data-e="${e}">${e}</button>`).join("")}</div>
       <button class="btn primary block" style="margin-top:24px">${mode === "start" ? "Create our family" : "Join"}</button>
-      <p class="tiny faint" style="margin-top:14px;text-align:center">Already use Mellow? You're still signed in on that device: just open Opal there.</p>
+      <p class="tiny faint" style="margin-top:14px;text-align:center">Already in the family? You stay signed in: just open Opal on that device.</p>
     </form></div></div>`;
   $$("[data-m]").forEach(b => b.onclick = () => welcome(b.dataset.m));
   let emoji = "👩";
