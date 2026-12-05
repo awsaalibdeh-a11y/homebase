@@ -4469,6 +4469,10 @@ def rest_header(resp):
     if not _awake["started"] and os.environ.get("RENDER"):              # only on Render: count real awake time, never in tests or at home
         _awake["started"] = True
         threading.Thread(target=_awake_loop, daemon=True).start()
+    if not os.environ.get("RENDER"):                                   # off Render (Railway) there is no free-hours budget: devices never rest,
+        resp.headers["X-Rest"] = "0;0"                                  # so locks, paused games and SOS work all night too
+        resp.headers["Access-Control-Expose-Headers"] = "X-Rest"
+        return resp
     now = time.time()
     if now - _awake["at"] > 120:                                        # worked out at most every 2 minutes
         try:

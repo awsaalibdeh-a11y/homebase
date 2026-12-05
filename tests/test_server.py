@@ -1983,7 +1983,9 @@ class FreeHours(Base):
         db.run(db.delete(db.uptime))
         server._awake["at"] = 0
         r = self.get(self.mum, "/api/family")
-        self.assertEqual(r.headers["X-Rest"], f"{server.REST_TO};0")
+        self.assertEqual(r.headers["X-Rest"], "0;0", "off Render (Railway) devices never rest: locks and SOS work all night")
+        with mock.patch.dict(os.environ, {"RENDER": "1"}), mock.patch.object(server, "_awake", {"started": True, "at": 0, "until": 0}):
+            self.assertEqual(self.get(self.mum, "/api/family").headers["X-Rest"], f"{server.REST_TO};0")
         self.assertIn("X-Rest", r.headers["Access-Control-Expose-Headers"])
         self.assertNotIn("X-Rest", self.c.get("/").headers, "only the API, not the pages")
 

@@ -107,6 +107,63 @@ class Toast : Form
 /// An incoming call, the way a phone does it: a big window in the middle of the screen, always on top, with a real ring sound that
 /// loops until the call is answered, declined, or goes unanswered. (A notification is easy to miss; this is not.)
 /// </summary>
+/// <summary>Someone in the family pressed SOS: every screen of this computer turns red with who and where, for 10 seconds.</summary>
+class SosWindow : Form
+{
+    static readonly List<SosWindow> open = new List<SosWindow>();
+    readonly string who, where; readonly DateTime started = DateTime.Now; readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 100 };
+    bool flash;
+    public static void ShowAll(string who, string where, Action openMap)
+    {
+        foreach (SosWindow w in open.ToArray()) w.Close();
+        foreach (Screen sc in Screen.AllScreens) { SosWindow w = new SosWindow(who, where, sc, openMap); open.Add(w); w.Show(); w.Activate(); }
+    }
+    SosWindow(string who, string where, Screen sc, Action openMap)
+    {
+        this.who = who; this.where = where;
+        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; Bounds = sc.Bounds; TopMost = true; ShowInTaskbar = false;
+        BackColor = Color.FromArgb(150, 20, 38); DoubleBuffered = true; KeyPreview = true; Cursor = Cursors.Hand;
+        Button go = new Button { Text = "Open the map in Opal", Width = 300, Height = 52, FlatStyle = FlatStyle.Flat, BackColor = Color.White, ForeColor = Color.FromArgb(176, 30, 51), Font = new Font("Segoe UI", 12f, FontStyle.Bold), Cursor = Cursors.Hand };
+        go.FlatAppearance.BorderSize = 0; go.Left = (Width - go.Width) / 2; go.Top = Height / 2 + 150;
+        go.Click += delegate { CloseAll(); try { openMap(); } catch { } };
+        Controls.Add(go);
+        Click += delegate { CloseAll(); }; KeyDown += delegate (object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) CloseAll(); };
+        tick.Tick += delegate { flash = !flash; if ((DateTime.Now - started).TotalSeconds >= 10) CloseAll(); else Invalidate(); };
+        tick.Start();
+        FormClosed += delegate { tick.Stop(); open.Remove(this); };
+    }
+    public static void Snapshot(string file)
+    {
+        using (SosWindow w = new SosWindow("Lina", "🏫 At School", Screen.PrimaryScreen, delegate { }))
+        {
+            w.Bounds = new Rectangle(0, 0, 1280, 720); w.tick.Stop(); w.flash = true;
+            foreach (Control c in w.Controls) { c.Left = (w.Width - c.Width) / 2; c.Top = w.Height / 2 + 150; }
+            using (Bitmap bmp = new Bitmap(w.Width, w.Height)) { w.DrawToBitmap(bmp, new Rectangle(0, 0, w.Width, w.Height)); bmp.Save(file); }
+        }
+    }
+    static void CloseAll() { foreach (SosWindow w in open.ToArray()) { try { w.Close(); } catch { } } }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+        using (var bg = new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle, Color.FromArgb(200, 36, 59), Color.FromArgb(60, 8, 14), 90f)) g.FillRectangle(bg, ClientRectangle);
+        if (flash) using (Pen p = new Pen(Color.FromArgb(230, 255, 255, 255), 14)) g.DrawRectangle(p, 7, 7, Width - 14, Height - 14);
+        StringFormat c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        int cy = Height / 2;
+        using (Font tag = new Font("Segoe UI", 16f, FontStyle.Bold)) using (Brush wb = new SolidBrush(Color.White)) using (Brush pill = new SolidBrush(Color.White)) using (Brush red = new SolidBrush(Color.FromArgb(176, 30, 51)))
+        {
+            Rectangle pr = new Rectangle(Width / 2 - 80, cy - 170, 160, 44);
+            g.FillRectangle(pill, pr); g.DrawString("SOS", tag, red, pr, c);
+            using (Font big = new Font("Segoe UI", Math.Max(34f, Math.Min(72f, Width / 22f)), FontStyle.Bold)) g.DrawString(who + " needs help", big, wb, new Rectangle(0, cy - 110, Width, 120), c);
+            using (Font mid = new Font("Segoe UI", 22f, FontStyle.Bold)) g.DrawString(Regex.Replace(where, @"[\uD800-\uDFFF\uFE0F\u200D\u2600-\u27BF]", "").Trim(), mid, wb, new Rectangle(0, cy + 20, Width, 50), c);
+            using (Font small = new Font("Segoe UI", 12f)) using (Brush soft = new SolidBrush(Color.FromArgb(210, 255, 255, 255))) g.DrawString("Closes in " + Math.Max(1, (int)Math.Ceiling(10 - (DateTime.Now - started).TotalSeconds)) + " s  ·  click or press Esc to close", small, soft, new Rectangle(0, cy + 80, Width, 30), c);
+        }
+        double left = Math.Max(0, 1 - (DateTime.Now - started).TotalSeconds / 10);
+        using (Brush track = new SolidBrush(Color.FromArgb(70, 255, 255, 255))) g.FillRectangle(track, Width / 2 - 200, cy + 230, 400, 6);
+        using (Brush bar = new SolidBrush(Color.White)) g.FillRectangle(bar, Width / 2 - 200, cy + 230, (int)(400 * left), 6);
+    }
+    protected override bool ShowWithoutActivation { get { return false; } }
+}
+
 class RingWindow : Form
 {
     [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int a, int b, int c, int d, int e, int f);
@@ -189,7 +246,7 @@ static class Native
 
 class App : ApplicationContext
 {
-    public const int Build = 29;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
+    public const int Build = 30;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
     const string DefaultServer = "https://opal-production-a971c0d2.up.railway.app";      // Opal moved to Railway (the old Render address still works: same family database)
     const string OldServer = "https://homebase-family.onrender.com";
     const int ActiveSeconds = 150;
@@ -240,6 +297,11 @@ class App : ApplicationContext
             Toast.Choose("Who is using this computer?", "So the right person is counted and locked.", 8, new[] { "✓ Aws", "Laith", "Link someone else..." }, delegate (int i) { });
             System.Windows.Forms.Timer sn = new System.Windows.Forms.Timer { Interval = 1200 }; sn.Tick += delegate { sn.Stop(); Toast.Snapshots(Environment.GetEnvironmentVariable("HB_SNAP") ?? Path.GetTempPath()); Application.Exit(); }; sn.Start();
             Application.Run(); return;
+        }
+        if (args.Length > 0 && args[0] == "--sostest")                                 // shows the SOS screen and saves a picture of it
+        {
+            SosWindow.Snapshot(Path.Combine(Environment.GetEnvironmentVariable("HB_SNAP") ?? Path.GetTempPath(), "sos.png"));     // drawn off screen: nothing pops up
+            return;
         }
         if (args.Length > 0 && args[0] == "--ringtest")                                // shows the ringing window for a few seconds
         {
@@ -305,7 +367,7 @@ class App : ApplicationContext
             string err = Claim(code);                                          // running it again with a code adds another person
             if (err != null) MessageBox.Show(err, "Opal"); else { Install(); }
         }
-        if (profiles.Count > 0 && !Test && LastShownBuild() < 29) Install();            // b28 re-registers the watchdog task (the old one stored a quoted path that never ran)
+        if (profiles.Count > 0 && !Test && LastShownBuild() < 30) Install();            // b28 re-registers the watchdog task (the old one stored a quoted path that never ran)
         sync = new Control(); sync.CreateControl(); IntPtr force = sync.Handle;
         if (profiles.Count > 1) PickPerson(false);                              // two kids, one laptop: ask who is sitting down
         LoadToday(); LoadCustom();
@@ -346,11 +408,17 @@ class App : ApplicationContext
 
     // Opal itself on this computer: an "Opal" icon on the desktop and in Start that opens the app in its own window (Edge or Chrome app mode).
     void OpenApp() { try { string b = Browser(); if (b != null) Process.Start(b, "--app=" + server + "/app"); else Process.Start(server + "/app"); } catch { } }
+    static readonly string[] ChromePaths = { @"C:\Program Files\Google\Chrome\Application\chrome.exe", @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe", @"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" };
+    static readonly string[] BravePaths = { @"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe", @"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe", @"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe" };
+    static readonly string[] EdgePaths = { @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Microsoft\Edge\Application\msedge.exe" };
+    static string FirstThere(string[] paths) { foreach (string b in paths) { string x = Environment.ExpandEnvironmentVariables(b); if (File.Exists(x)) return x; } return null; }
+    // Opal opens in the browser the family already uses (and is signed in to): the Windows default if it is Chrome, Brave or Edge.
     static string Browser()
     {
-        foreach (string b in new[] { @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe", Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe") })
-            if (File.Exists(b)) return b;
-        return null;
+        string prog = "";
+        try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice")) if (k != null) prog = Convert.ToString(k.GetValue("ProgId") ?? ""); } catch { }
+        string found = prog.StartsWith("Brave") ? FirstThere(BravePaths) : prog.StartsWith("ChromeHTML") ? FirstThere(ChromePaths) : prog.StartsWith("MSEdge") ? FirstThere(EdgePaths) : null;
+        return found ?? FirstThere(ChromePaths) ?? FirstThere(BravePaths) ?? FirstThere(EdgePaths);
     }
     void AppShortcuts()
     {
@@ -384,7 +452,7 @@ class App : ApplicationContext
     // ---------- talking to Homebase
     // Mellow rests so the free server can sleep: no background traffic from midnight until the hour the server gives (7 am), nor while
     // the server asks for a rest because the month's free hours are running ahead. Every reply carries X-Rest: "<hour>;<rest until, unix>".
-    static int restTo = 7; static long restUntil = 0;
+    static int restTo = 0; static long restUntil = 0;
     static bool Night { get { return (DateTime.Now.Hour < restTo || DateTimeOffset.UtcNow.ToUnixTimeSeconds() < restUntil) && Environment.GetEnvironmentVariable("HB_NO_NIGHT") == null; } }
     static void ReadRest(HttpWebResponse x)
     {
@@ -709,6 +777,31 @@ class App : ApplicationContext
     void Quit() { stopping = true; if (tray != null) { tray.Visible = false; tray.Dispose(); } Application.Exit(); }
     // an always-visible pop-up (drawn by us), plus a Windows balloon as a bonus when the user has notifications on
     // Everyday information (nudges, tips, confirmations) can be paused. Important things (calls, SOS, grounding, announcements) always show.
+    // where an SOS came from, in words: the family place it is inside, or the coordinates
+    string SosWhere(Dictionary<string, object> pl)
+    {
+        if (pl == null || !pl.ContainsKey("lat") || pl["lat"] == null) return "Location not shared";
+        double lat = Num(pl, "lat"), lng = Num(pl, "lng");
+        try
+        {
+            int st; var fam = Json.Deserialize<Dictionary<string, object>>(Http("GET", "/api/family", null, out st));
+            if (st == 200 && fam.ContainsKey("places") && fam["places"] != null)
+                foreach (object o in (System.Collections.ArrayList)fam["places"])
+                {
+                    var p = (Dictionary<string, object>)o; double r = Num(p, "radius"), plat = Num(p, "lat"), plng = Num(p, "lng");
+                    double dLat = (plat - lat) * Math.PI / 180, dLng = (plng - lng) * Math.PI / 180;
+                    double a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) + Math.Cos(lat * Math.PI / 180) * Math.Cos(plat * Math.PI / 180) * Math.Sin(dLng / 2) * Math.Sin(dLng / 2);
+                    if (2 * 6371000 * Math.Asin(Math.Sqrt(a)) <= (r > 0 ? r : 150)) return Str(p, "emoji") + " At " + Str(p, "name");
+                }
+        }
+        catch { }
+        return "\U0001F4CD " + lat.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture) + ", " + lng.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture);
+    }
+    void ShowSos(string who, Dictionary<string, object> pl)
+    {
+        string where = SosWhere(pl);
+        try { if (sync != null && sync.IsHandleCreated) sync.BeginInvoke(new Action(delegate { try { SosWindow.ShowAll(who, where, delegate { OpenApp(); }); } catch (Exception e) { Log("sos window: " + e.Message); } })); } catch { }
+    }
     void Say(string title, string text) { Say(title, text, 7, null, null); }
     void Important(string title, string text, int seconds) { try { if (sync != null && sync.IsHandleCreated) sync.BeginInvoke(new Action(delegate { try { Toast.Show(title, text, seconds, null, null); } catch { } })); } catch { } }
     void Say(string title, string text, int seconds, string action, Action onAction)
@@ -739,6 +832,8 @@ class App : ApplicationContext
         }
     }
 
+    // a parent's lock: Windows locks (and locks again every few seconds while it lasts). Tests set HB_FAKE_LOCK so they only write it down.
+    static void LockNow() { if (Environment.GetEnvironmentVariable("HB_FAKE_LOCK") != null) { Log("LOCK would lock Windows now"); return; } Native.LockWorkStation(); }
     void Step()
     {
         if (Environment.GetEnvironmentVariable("HB_DEBUG") != null) Log("step cursor=" + cursor);
@@ -746,7 +841,7 @@ class App : ApplicationContext
         string today = now.ToString("yyyy-MM-dd");
         if (today != day) { if (dirty) { nightOk = true; Send(); nightOk = false; } day = today; apps.Clear(); dirty = false; }
         int st; bool locked = false;
-        if (Night && DateTime.Now < lockUntil) { locked = true; Native.LockWorkStation(); }
+        if (Night && DateTime.Now < lockUntil) { locked = true; LockNow(); }
         try
         {
             string txt = Http("GET", "/api/lock", null, out st);
@@ -755,7 +850,7 @@ class App : ApplicationContext
             if (d.ContainsKey("lock") && d["lock"] != null)
             {
                 var lk = (Dictionary<string, object>)d["lock"];
-                if (Convert.ToDouble(lk["until"]) > Convert.ToDouble(d["now"])) { locked = true; lockUntil = DateTime.Now.AddSeconds(Convert.ToDouble(lk["until"]) - Convert.ToDouble(d["now"])); Native.LockWorkStation(); }       // a parent's lock: lock Windows until it ends
+                if (Convert.ToDouble(lk["until"]) > Convert.ToDouble(d["now"])) { locked = true; lockUntil = DateTime.Now.AddSeconds(Convert.ToDouble(lk["until"]) - Convert.ToDouble(d["now"])); LockNow(); }       // a parent's lock: lock Windows until it ends
             }
         }
         catch (Exception e) { Log("lock: " + e.Message); }
@@ -780,7 +875,7 @@ class App : ApplicationContext
                             bool quiet = pl.ContainsKey("quiet") && Convert.ToBoolean(pl["quiet"]);
                             if (!quiet)
                             {
-                                if (kind == "sos") { Important("\U0001F6A8 " + from + " needs help", body, 20); try { SystemSounds.Hand.Play(); } catch { } }
+                                if (kind == "sos") { ShowSos(from, pl); Important("\U0001F6A8 " + from + " needs help", body, 20); try { SystemSounds.Hand.Play(); } catch { } }
                                 else if (kind == "pickup") { Important("\U0001F697 " + from + " needs a pickup", body, 20); try { SystemSounds.Exclamation.Play(); } catch { } }
                                 else if (from == "Opal" || from == "Homebase") Important("\U0001F4E2 Announcement", body, 12);
                                 else { Say(from, body); try { SystemSounds.Asterisk.Play(); } catch { } }

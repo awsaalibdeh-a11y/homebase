@@ -119,5 +119,16 @@ class Opal(unittest.TestCase):
         self.assertIn("Sam's PC", names)
         self.assertEqual(self.c.get(f"/api/devices?member={self.mum_id}", headers=self.kid).status_code, 403)
 
+    def test_waves_and_the_daily_question(self):
+        self.assertEqual(self.c.post("/api/opal/wave", headers=self.mum, json={"to": self.kid_id, "emoji": "🤗"}).status_code, 200)
+        self.assertEqual(self.c.post("/api/opal/wave", headers=self.mum, json={"to": self.mum_id}).status_code, 400)
+        q = self.c.get("/api/opal/question", headers=self.kid).get_json()
+        self.assertTrue(q["question"]); self.assertFalse(q["answered"]); self.assertEqual(q["answers"], [])
+        self.c.post("/api/opal/question", headers=self.mum, json={"text": "Pizza night"})
+        self.assertEqual(self.c.get("/api/opal/question", headers=self.kid).get_json()["answers"], [], "answers stay hidden until you answer")
+        r = self.c.post("/api/opal/question", headers=self.kid, json={"text": "Football"}).get_json()
+        self.assertEqual(r["streak"], 1)
+        self.assertEqual(len(self.c.get("/api/opal/question", headers=self.kid).get_json()["answers"]), 2)
+
 if __name__ == "__main__":
     unittest.main()

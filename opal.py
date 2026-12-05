@@ -43,7 +43,10 @@ def register(core):
     logins = Table("opal_logins", db.meta,                         # a username + password that signs the same person in on a tablet or laptop
         Column("id", Integer, primary_key=True), Column("member_id", Integer, unique=True), Column("username", String(40), unique=True),
         Column("pw_hash", String(255)), Column("created", Float), extend_existing=True)
-    db.meta.create_all(db.engine, tables=[routines, reminders, reports, logins])
+    answers = Table("opal_answers", db.meta,                       # the daily family question: one answer each per day
+        Column("id", Integer, primary_key=True), Column("family_id", Integer, index=True), Column("day", String(10), index=True),
+        Column("member_id", Integer), Column("text", String(200)), Column("at", Float), extend_existing=True)
+    db.meta.create_all(db.engine, tables=[routines, reminders, reports, logins, answers])
 
     def members(fid):
         return core.family_members(fid)
@@ -505,6 +508,68 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
         db.run(insert(db.devices).values(member_id=m["id"], token_hash=db.hash_token(token), name=clean(b.get("device"), 60) or "Signed-in device",
                                          kind="signin", created=time.time(), last_seen=time.time()))
         return jsonify(token=token, name=m["name"], days=SIGNIN_DAYS)
+
+    # ------------------------------------------------------------ fun: waves and the daily family question
+    WAVES = ("👋", "❤️", "🤗", "😘", "🎉", "🌟", "😂", "💪")
+
+    @app.post("/api/opal/wave")
+    @need
+    def send_wave():
+        b = request.get_json(silent=True) or {}
+        to = core.same_family(int(b.get("to") or 0)) if str(b.get("to") or "").isdigit() else None
+        if not to or to["id"] == g.m["id"]:
+            return err("Pick someone in your family.")
+        if core.limited(f"wave:{g.m['id']}", 40):
+            return err("That's a lot of waves! Try again later.", 429)
+        emoji = b.get("emoji") if b.get("emoji") in WAVES else "👋"
+        core.push(to["id"], "wave", {"from": g.m["id"], "name": g.m["name"], "emoji": emoji})
+        return jsonify(ok=True)
+
+    QUESTIONS = ["What made you smile today?", "What's one thing you're looking forward to?", "If we had a free day tomorrow, what should we do?",
+                 "What's the best thing you ate this week?", "Who helped you today, and how?", "What song is stuck in your head?",
+                 "What's something new you learned?", "If you could have any superpower for a day, what would it be?",
+                 "What's your favourite family memory?", "What should we have for dinner this weekend?", "What was the hardest part of your day?",
+                 "Which animal would be the best pet for our family?", "What are you proud of this week?", "Where should our next trip be?",
+                 "What's a game we should play together?", "What would you name a family band?", "What's one kind thing someone did for you?",
+                 "If you could live in any film, which one?", "What made you laugh this week?", "What's one thing you want to get better at?",
+                 "Describe today in three emojis.", "What's the best place we've ever been together?", "What would your perfect Saturday look like?"]
+
+    def today_key(m):
+        return datetime.date.today().isoformat()
+
+    def streak_for(fid):
+        days = {r["day"] for r in db.many(select(answers.c.day).where(answers.c.family_id == fid, answers.c.at > time.time() - 120 * 86400))}
+        d, n = datetime.date.today(), 0
+        if d.isoformat() not in days:
+            d -= datetime.timedelta(days=1)
+        while d.isoformat() in days:
+            n += 1; d -= datetime.timedelta(days=1)
+        return n
+
+    @app.get("/api/opal/question")
+    @need
+    def get_question():
+        day = today_key(g.m)
+        q = QUESTIONS[(datetime.date.today().toordinal() + g.m["family_id"]) % len(QUESTIONS)]
+        rows = db.many(select(answers).where(answers.c.family_id == g.m["family_id"], answers.c.day == day).order_by(answers.c.id))
+        mine = next((r for r in rows if r["member_id"] == g.m["id"]), None)
+        return jsonify(day=day, question=q, answered=bool(mine), count=len(rows), streak=streak_for(g.m["family_id"]),
+                       answers=[{"member": r["member_id"], "text": r["text"], "at": r["at"]} for r in rows] if mine else [])
+
+    @app.post("/api/opal/question")
+    @need
+    def answer_question():
+        text = clean((request.get_json(silent=True) or {}).get("text"), 200)
+        if not text:
+            return err("Write an answer first.")
+        day = today_key(g.m)
+        row = db.one(select(answers).where(answers.c.family_id == g.m["family_id"], answers.c.day == day, answers.c.member_id == g.m["id"]))
+        if row:
+            db.run(update(answers).where(answers.c.id == row["id"]).values(text=text, at=time.time()))
+        else:
+            db.run(insert(answers).values(family_id=g.m["family_id"], day=day, member_id=g.m["id"], text=text, at=time.time()))
+            core.push_family(g.m["family_id"], "question", {"name": g.m["name"]}, skip=g.m["id"])
+        return jsonify(ok=True, streak=streak_for(g.m["family_id"]))
 
     core.opal_on_place = on_place
     core.opal_tick = tick

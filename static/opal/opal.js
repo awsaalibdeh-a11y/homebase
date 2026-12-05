@@ -5,10 +5,10 @@
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
-const VERSION = 71;
+const VERSION = 72;
 // screenshots of the made-up test family on a developer's own computer only: /app#t=<token>&v=<view>
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.hash.startsWith("#t=")) { const h = new URLSearchParams(location.hash.slice(1)); try { localStorage.setItem("hb_token", h.get("t")); if (h.get("v")) localStorage.setItem("opal_view", h.get("v")); if (h.get("s")) localStorage.setItem("opal_sub", h.get("s")); if (h.get("th")) localStorage.setItem("opal_look", h.get("th")); if (h.get("g")) localStorage.setItem("opal_gate", "1"); } catch (e) { } window.OPAL_SHOT = true; try { sessionStorage.setItem("legion.splash", "1"); } catch (e) { } history.replaceState(null, "", location.pathname); }
-const S = { token: store("hb_token") || "", me: null, fam: null, members: [], places: [], view: store("opal_view") || "home", sub: store("opal_sub") || "calendar", thread: 0, msgs: [], cursor: -1, rest: { quiet: 7, until: 0 }, lastInput: Date.now(), running: false, map: null, mini: null, imgs: {}, ai: [] };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.hash.startsWith("#t=")) { const h = new URLSearchParams(location.hash.slice(1)); try { localStorage.setItem("hb_token", h.get("t")); if (h.get("v")) localStorage.setItem("opal_view", h.get("v")); if (h.get("s")) localStorage.setItem("opal_sub", h.get("s")); if (h.get("th")) localStorage.setItem("opal_look", h.get("th")); if (h.get("g")) localStorage.setItem("opal_gate", "1"); if (h.get("sos")) window.OPAL_SOS_TEST = true; } catch (e) { } window.OPAL_SHOT = true; try { sessionStorage.setItem("legion.splash", "1"); } catch (e) { } history.replaceState(null, "", location.pathname); }
+const S = { token: store("hb_token") || "", me: null, fam: null, members: [], places: [], view: store("opal_view") || "home", sub: store("opal_sub") || "calendar", thread: 0, msgs: [], cursor: -1, rest: { quiet: 7, until: 0 }, lastInput: Date.now(), running: false, map: null, mini: null, imgs: {}, ai: [], sosSeen: {} };
 
 const I = {
   home: '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>',
@@ -51,6 +51,44 @@ const fileToData = f => new Promise((ok, no) => {                   // shrink ph
   img.onload = () => { const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", .82)); };
   img.onerror = () => no(new Error("That isn't a photo Opal can use.")); img.src = url;
 });
+/* emoji rain: waves, approved jobs, a full question streak */
+function rain(emoji, n = 26) {
+  const box = document.createElement("div"); box.className = "rain";
+  for (let i = 0; i < n; i++) { const e = document.createElement("span"); e.textContent = emoji; e.style.left = Math.random() * 100 + "vw"; e.style.animationDelay = Math.random() * .9 + "s"; e.style.fontSize = 22 + Math.random() * 26 + "px"; e.style.setProperty("--x", (Math.random() * 120 - 60) + "px"); box.append(e); }
+  document.body.append(box); setTimeout(() => box.remove(), 3600);
+}
+/* someone pressed SOS: every family screen goes full screen with who and where, for 10 seconds */
+function sosOverlay(p) {
+  const who = byId(p.from || p.member) || { name: p.name || "Someone", emoji: p.emoji || "🙂" };
+  if (who.id === (S.me && S.me.id)) return;
+  $$(".sosx").forEach(e => e.remove());
+  const lat = p.lat ?? (who.location && who.location.lat), lng = p.lng ?? (who.location && who.location.lng);
+  const place = lat != null ? S.places.find(x => !x.pending && metres(lat, lng, x.lat, x.lng) <= x.radius) : null;
+  const where = place ? `${place.emoji} At ${place.name}` : lat != null ? `📍 ${(+lat).toFixed(4)}, ${(+lng).toFixed(4)}` : "Location not shared";
+  const el = document.createElement("div"); el.className = "sosx";
+  el.innerHTML = `<div class="sosx-in"><div class="sosx-av">${who.avatar ? `<img data-src="${esc(who.avatar)}" alt="">` : esc(who.emoji || "🙂")}</div>
+    <div class="sosx-tag">🚨 SOS</div><h1>${esc(first(who.name))} needs help</h1><div class="sosx-where">${esc(where)}</div>
+    ${lat != null ? `<div class="sosx-map" id="sosmap"></div>` : ""}
+    <div class="row" style="justify-content:center;margin-top:22px;gap:12px"><button class="btn primary" id="sosgo">Open the map</button><button class="btn" id="sosmsg">Message ${esc(first(who.name))}</button></div>
+    <div class="sosx-bar"><i></i></div><div class="tiny" style="opacity:.75;margin-top:8px">Closes in 10 seconds · tap anywhere outside to close</div></div>`;
+  document.body.append(el); hydrate(el);
+  try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch (e) { }
+  try { const ac = new (window.AudioContext || window.webkitAudioContext)(); [0, .45, .9].forEach(t => { const o = ac.createOscillator(), g = ac.createGain(); o.type = "square"; o.frequency.value = 880; g.gain.value = .06; o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + .28); }); } catch (e) { }
+  let map = null;
+  if (lat != null && window.L) setTimeout(() => { const m = $("#sosmap", el); if (!m) return; map = L.map(m, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false }).setView([lat, lng], 16); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map); L.marker([lat, lng], { icon: L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="pin sos">${esc(who.emoji || "🙂")}</div>` }) }).addTo(map); }, 40);
+  const close = () => { if (map) map.remove(); el.remove(); clearTimeout(t); };
+  const t = setTimeout(close, 10000);
+  el.addEventListener("click", e => { if (e.target === el) close(); });
+  $("#sosgo", el).onclick = () => { close(); if (!$("#main")) return; show("map"); if (lat != null) setTimeout(() => S.map && S.map.setView([lat, lng], 17), 250); };
+  $("#sosmsg", el).onclick = () => { close(); if (!$("#main")) return; S.thread = who.id || 0; show("chat"); };
+}
+function checkSOS() {                                              // an SOS already going on when Opal opens (or comes back) gets the alert too
+  for (const m of S.members) {
+    if (m.id === S.me.id) continue;
+    if (m.sos && !S.sosSeen[m.id]) { S.sosSeen[m.id] = 1; sosOverlay({ from: m.id }); }
+    if (!m.sos) delete S.sosSeen[m.id];
+  }
+}
 function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.append(el); setTimeout(() => el.remove(), 2800); }
 
 /* ---------------------------------------------------------------- little helpers */
@@ -224,18 +262,21 @@ async function viewHome() {
     <div class="card dk hero"><div style="position:relative;z-index:1"><h1>${greet()}, ${esc(first(me.name))}</h1>
         <div class="meta"><span>${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</span><span id="wxchip" class="hidden"></span>${me.status ? `<span>${esc(me.status.emoji || "")} ${esc(me.status.text || "")}</span>` : ""}</div>
         <div class="brief" id="brief"><div>Getting your day ready…</div></div></div>
-      <div class="quick"><button class="sos" id="sosb"><span class="fill"></span><span class="ic">🚨</span>Hold for SOS</button><button id="okb"><span class="ic">✅</span>I'm OK</button><button id="omw"><span class="ic">🚗</span>On my way</button><button id="stb"><span class="ic">${esc((me.status && me.status.emoji) || "💭")}</span>${me.status ? "Status" : "Set status"}</button></div></div>
+      <div class="quick"><button class="sos" id="sosb"><span class="fill"></span><span class="ic">🚨</span>Hold for SOS</button><button id="okb"><span class="ic">✅</span>I'm OK</button>${meIs("parent") ? `<button id="omw"><span class="ic">🚗</span>On my way</button>` : `<button id="pku"><span class="ic">🚙</span>Pick me up</button>`}<button id="stb"><span class="ic">${esc((me.status && me.status.emoji) || "💭")}</span>${me.status ? "Status" : "Set status"}</button></div></div>
     <div class="homegrid">
       <div class="card people">${S.members.map(m => `<button class="person" data-p="${m.id}">${avatar(m)}<div class="grow"><h3>${esc(first(m.name))}${m.id === me.id ? ' <span class="faint small">· you</span>' : ""}</h3><div class="where">${esc(whereText(m))}</div>${m.status ? `<div class="stat">${esc(m.status.emoji || "")} ${esc(m.status.text || "")}</div>` : m.lock ? `<div class="stat" style="color:var(--warn)">🔒 Locked</div>` : ""}</div>${(m.battery ?? -1) >= 0 ? `<span class="bat ${m.battery < 20 ? "low" : ""}" style="--v:${m.battery / 100}"><i></i>${m.battery}%</span>` : ""}</button>`).join("")}
         ${S.members.length < 2 && meIs("parent") ? `<button class="btn sm" id="invh" style="margin:10px 12px 4px">+ Invite your family</button>` : ""}</div>
       <div class="card minimap"><div class="map" id="mini"></div></div>
     </div>
+    <div class="card qotd" id="qotd"><span class="muted">Loading today's question…</span></div>
     <div class="sec-h"><h2>Today</h2></div><div class="tiles" id="today"><div class="card tile"><span class="muted">Loading…</span></div></div>
     <div class="sec-h"><h2>What's been happening</h2><button data-goto="chat">Open chat</button></div><div class="card feed" id="feed"><span class="muted">Loading…</span></div>
   </div>`;
   wireHeader();
   $$("[data-p]").forEach(b => b.onclick = () => personSheet(byId(+b.dataset.p)));
-  holdSOS($("#sosb")); $("#okb").onclick = checkIn; $("#stb").onclick = statusSheet; $("#omw").onclick = onMyWay;
+  holdSOS($("#sosb")); $("#okb").onclick = checkIn; $("#stb").onclick = statusSheet;
+  const omw = $("#omw"); if (omw) omw.onclick = onMyWay; const pku = $("#pku"); if (pku) pku.onclick = pickMeUp;
+  paintQuestion();
   const inv = $("#invh"); if (inv) inv.onclick = () => show("settings");
   $$("[data-goto]").forEach(b => b.onclick = () => show(b.dataset.goto));
   setTimeout(() => { S.mini = drawMap("mini", true); }, 30);
@@ -260,6 +301,22 @@ async function viewHome() {
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const evs = (msgs.messages || []).filter(m => m.at * 1000 >= day0 - 864e5 && ["system", "sos", "checkin", "image"].includes(m.kind)).slice(-8).reverse();
   $("#feed").innerHTML = evs.length ? evs.map(m => { const w = byId(m.from); const t = m.kind === "sos" ? `🚨 ${w ? first(w.name) : "Someone"} sent an SOS` : m.kind === "checkin" ? `✅ ${w ? first(w.name) : ""} checked in: OK` : m.kind === "image" ? `🖼️ ${w ? first(w.name) : ""} shared a photo` : m.body; return `<div class="ev"><time>${clock(m.at)}</time><div class="grow">${esc(t)}</div></div>`; }).join("") : `<div class="empty small">Arrivals, check-ins, routines and photos show up here.</div>`;
+}
+async function pickMeUp() {
+  if (!await ask("Ask for a pick-up?", "Your family gets an alert with where you are.", "Pick me up")) return;
+  const pos = await here().catch(() => null), p = pos ? S.places.find(x => metres(pos.lat, pos.lng, x.lat, x.lng) <= x.radius) : null;
+  await go(() => api("/api/messages", "POST", { kind: "pickup", body: "🚙 Can someone pick me up" + (p ? " from " + p.name : "") + "?", ...(pos ? { lat: pos.lat, lng: pos.lng } : {}) }), "Your family has been asked");
+}
+async function paintQuestion() {
+  const box = $("#qotd"); if (!box) return;
+  const q = await api("/api/opal/question").catch(() => null); if (!q || !$("#qotd")) { if (box) box.remove(); return; }
+  box.innerHTML = `<div class="row between"><div class="tiny" style="font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)">💬 Question of the day</div>${q.streak ? `<span class="streak">🔥 ${q.streak} day${q.streak === 1 ? "" : "s"}</span>` : ""}</div>
+    <h2 style="margin:10px 0 14px">${esc(q.question)}</h2>
+    ${q.answered ? `<div class="list">${q.answers.map(a => { const m = byId(a.member); return `<div class="row" style="align-items:flex-start">${m ? avatar(m, "sm") : ""}<div class="grow"><div class="small" style="font-weight:800">${esc(m ? first(m.name) : "")}</div><div>${esc(a.text)}</div></div></div>`; }).join("")}</div>
+      ${q.count < S.members.length ? `<div class="tiny muted" style="margin-top:12px">${S.members.length - q.count} still to answer</div>` : `<div class="tiny accent" style="margin-top:12px;font-weight:800">Everyone answered today 🎉</div>`}`
+      : `<form class="row" id="qf"><input class="field" id="qa" maxlength="200" placeholder="Your answer… others' answers appear after you send yours" autocomplete="off"><button class="btn primary">Send</button></form><div class="tiny muted" style="margin-top:10px">${q.count ? `${q.count} answered so far` : "Be the first to answer"}</div>`}`;
+  hydrate(box);
+  const f = $("#qf", box); if (f) f.onsubmit = async e => { e.preventDefault(); const t = $("#qa", box).value.trim(); if (!t) return; const r = await go(() => api("/api/opal/question", "POST", { text: t })); if (r) { rain(r.streak >= 3 ? "🔥" : "💬", 18); paintQuestion(); } };
 }
 async function onMyWay() {
   const home = S.places.find(p => /home/i.test(p.name)), pos = await here().catch(() => null);
@@ -311,7 +368,9 @@ function personSheet(m) {
       <div class="well" style="text-align:center"><b>${m.screen && !m.screen.hidden ? mins(m.screen.today) : "—"}</b><div class="tiny muted">screen today</div></div></div>
     <div class="acts" style="flex-wrap:wrap">${!mine ? `<button class="btn" id="pchat">💬 Message</button>` : ""}${m.location ? `<button class="btn" id="pmap">📍 On the map</button>` : ""}${!mine && !m.location ? `<button class="btn" id="pping">📍 Ask where</button>` : ""}${!mine ? `<button class="btn" id="pkudos">💜 Thanks</button>` : ""}
       ${meIs("parent") && m.role === "child" ? `<button class="btn" id="pcrit">🛡️ Check in on them</button>` : ""}</div>
+    ${!mine ? `<label class="lbl">Send ${esc(first(m.name))} something</label><div class="row wrap waves">${["👋", "❤️", "🤗", "😘", "🎉", "🌟", "😂", "💪"].map(e => `<button class="chip" data-wave="${e}">${e}</button>`).join("")}</div>` : ""}
     <div id="ptl"></div>`, (sc, close) => {
+    $$("[data-wave]", sc).forEach(b => b.onclick = async () => { if (await go(() => api("/api/opal/wave", "POST", { to: m.id, emoji: b.dataset.wave }), `Sent ${b.dataset.wave} to ${first(m.name)}`)) rain(b.dataset.wave, 12); });
     api(`/api/timeline${mine ? "" : "?member=" + m.id}`).then(t => { const el = $("#ptl", sc); if (el && t.items && t.items.length) el.innerHTML = `<label class="lbl">Today</label><div class="feed">${t.items.slice(-8).reverse().map(i => `<div class="ev"><time>${clock(i.at)}</time><div class="grow">${esc(i.emoji || "📍")} ${i.kind === "arrive" ? "Arrived at" : "Left"} ${esc(i.place)}</div></div>`).join("")}</div>`; }).catch(() => { });
     const on = (id, f) => { const b = $(id, sc); if (b) b.onclick = () => { close(); f(); }; };
     on("#pchat", () => { S.thread = m.id; show("chat"); });
@@ -429,7 +488,7 @@ function reactPick(id, x, y) {
 /* ---------------------------------------------------------------- Kids (parents) */
 async function viewKids() {
   const kids = S.members.filter(m => m.role === "child");
-  $("#main").innerHTML = `<div class="view">${header("Kids", "Screen time, locks, jobs and rules")}${kids.length ? "" : `<div class="card empty"><div class="big">🧒</div>No children in the family yet. Invite them from Settings.</div>`}<div class="grid" id="kidl"></div>
+  $("#main").innerHTML = `<div class="view">${header("Kids", "Screen time, locks, jobs and rules")}${kids.length ? "" : `<div class="card empty"><div class="big">🧒</div>No children in the family yet. Invite them from Settings.</div>`}<div id="board"></div><div class="grid" id="kidl"></div>
     <div class="sec-h"><h2>Jobs</h2><button id="addj">+ New job</button></div><div class="list" id="jobs"></div>
     <div class="sec-h"><h2>Rewards</h2><button id="addr">+ New reward</button></div><div class="list" id="rewards"></div>
     <div class="sec-h"><h2>House rules</h2><button id="editr">Edit</button></div><div class="card" id="rules"><span class="muted">Loading…</span></div></div>`;
@@ -454,10 +513,19 @@ async function viewKids() {
   $$("[data-devs]").forEach(b => b.onclick = () => devicesSheet(byId(+b.dataset.devs)));
   $$("[data-unlock]").forEach(b => b.onclick = async () => { await go(() => api(`/api/lock/${b.dataset.unlock}/release`, "POST"), "Unlocked"); await refresh(); viewKids(); });
   $$("[data-unblock]").forEach(b => b.onclick = async () => { const k = byId(+b.dataset.unblock); for (const bl of k.blocks || []) await api(`/api/blocks/${bl.id}`, "DELETE").catch(() => { }); toast("Games back on"); await refresh(); viewKids(); });
-  jobsList(chores, kids); rewardsList(rewards);
+  jobsList(chores, kids); rewardsList(rewards); leaderboard(kids, chores, rewards);
   $("#rules").innerHTML = rules.text ? `<div style="white-space:pre-wrap;line-height:1.7">${esc(rules.text)}</div>` : `<span class="muted">No rules yet. Write a few the whole family can see.</span>`;
   $("#editr").onclick = () => sheet(`<h2>House rules</h2><p class="muted small">Everyone in the family can read these.</p><textarea class="field" id="rt" rows="7" maxlength="1500">${esc(rules.text || "")}</textarea><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rok">Save</button></div>`, (sc, close) => { $("#rok", sc).onclick = async () => { if (await go(() => api("/api/rules", "POST", { text: $("#rt", sc).value }), "Rules saved")) { close(); viewKids(); } }; });
   $("#addj").onclick = () => jobSheet(kids); $("#addr").onclick = rewardSheet;
+}
+async function leaderboard(kids, chores, rewards) {
+  const el = $("#board"); if (!el || kids.length < 1) return;
+  const rep = await api("/api/report?live=1").catch(() => null); if (!$("#board")) return;
+  const rows = kids.map(k => ({ k, jobs: (rep && rep.jobs && rep.jobs[k.id]) || 0, pts: (chores.points || {})[k.id] || (rewards.balance || {})[k.id] || 0 })).sort((a, b) => b.jobs - a.jobs || b.pts - a.pts);
+  const medal = ["🥇", "🥈", "🥉"];
+  el.innerHTML = `<div class="card dk board"><div class="row between"><div><div class="tiny" style="font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)">🏆 This week's helpers</div><h2 style="margin-top:6px">${rows[0].jobs ? esc(first(rows[0].k.name)) + " is leading!" : "Who'll do the first job?"}</h2></div></div>
+    <div class="podium">${rows.slice(0, 4).map((r, i) => `<div class="pod"><span class="medal">${medal[i] || "⭐"}</span>${avatar(r.k)}<b>${esc(first(r.k.name))}</b><span class="small muted">${r.jobs} job${r.jobs === 1 ? "" : "s"} · ${r.pts} pts</span></div>`).join("")}</div></div>`;
+  hydrate(el);
 }
 function jobsList(chores, kids) {
   const el = $("#jobs"); if (!el) return;
@@ -469,9 +537,9 @@ function jobsList(chores, kids) {
     return `<div class="item"><div class="t-ic" style="font-size:22px">${esc(c.emoji || "🧹")}</div><div class="grow"><div class="t1">${esc(c.title)}</div><div class="t2">${to ? "For " + esc(first(to.name)) : "Anyone"}${by ? " · done by " + esc(first(by.name)) : ""}${c.repeats ? " · " + c.repeats : ""}</div></div><span class="pts">+${c.points}</span>${right}${meIs("parent") ? `<button class="btn sm" data-delj="${c.id}" aria-label="Delete">✕</button>` : ""}</div>`;
   }).join("") : `<div class="card empty">${meIs("parent") ? "Give the kids jobs: they earn points to spend on rewards." : "No jobs right now. 🎉"}</div>`;
   const reload = () => meIs("parent") ? viewKids() : viewMe();
-  $$("[data-ok]", el).forEach(b => b.onclick = async () => { await go(() => api(`/api/chores/${b.dataset.ok}/approve`, "POST", { ok: true }), "Approved"); reload(); });
+  $$("[data-ok]", el).forEach(b => b.onclick = async () => { if (await go(() => api(`/api/chores/${b.dataset.ok}/approve`, "POST", { ok: true }), "Approved: points added")) rain("⭐", 22); reload(); });
   $$("[data-redo]", el).forEach(b => b.onclick = async () => { await go(() => api(`/api/chores/${b.dataset.redo}/approve`, "POST", { ok: false }), "Sent back"); reload(); });
-  $$("[data-did]", el).forEach(b => b.onclick = async () => { await go(() => api(`/api/chores/${b.dataset.did}/done`, "POST"), "Nice! A parent will approve it"); reload(); });
+  $$("[data-did]", el).forEach(b => b.onclick = async () => { if (await go(() => api(`/api/chores/${b.dataset.did}/done`, "POST"), "Nice! A parent will approve it")) rain("🎉", 22); reload(); });
   $$("[data-delj]", el).forEach(b => b.onclick = async () => { await go(() => api(`/api/chores/${b.dataset.delj}`, "DELETE")); reload(); });
 }
 function rewardsList(r) {
@@ -763,9 +831,10 @@ async function paintSignin() {
 }
 async function enablePush() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("This browser can't show alerts.");
-  if (await Notification.requestPermission() !== "granted") throw new Error("Alerts were blocked in the browser.");
+  if (await Notification.requestPermission() !== "granted") throw new Error("Alerts were blocked in the browser. Allow notifications for this site in the address bar.");
+  const brave = navigator.brave && await navigator.brave.isBrave().catch(() => false);
   const reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription();
-  if (!sub) { const { key } = await api("/api/push/key"); const raw = atob(key.replace(/-/g, "+").replace(/_/g, "/")); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) }); }
+  if (!sub) { const { key } = await api("/api/push/key"); const raw = atob(key.replace(/-/g, "+").replace(/_/g, "/")); try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) }); } catch (e) { throw new Error(brave ? "In Brave, open brave://settings/privacy and turn on \"Use Google services for push messaging\", then try again." : "This browser couldn't turn on alerts: " + e.message); } }
   await api("/api/push/subscribe", "POST", { subscription: sub.toJSON() });
 }
 
@@ -784,24 +853,32 @@ async function loop() {
       S.cursor = d.cursor;
       let need = false, views = new Set();
       for (const e of d.events) {
-        if (e.type === "message" || e.type === "sos") { if (S.view === "chat") loadMsgs(); else if (e.type === "sos") toast("🚨 SOS from " + (e.payload.name || "family")); }
+        if (e.type === "message" || e.type === "sos") {
+          const p = e.payload || {};
+          if (S.view === "chat") loadMsgs();
+          if (p.kind === "sos" || e.type === "sos") { S.sosSeen[p.from] = 1; sosOverlay(p); need = true; views.add("home"); }
+          else if (p.kind === "pickup") { toast(`🚙 ${p.name || "Someone"} needs a pick-up`); rain("🚙", 8); }
+        }
+        if (e.type === "wave") { rain(e.payload.emoji || "👋", 30); toast(`${e.payload.emoji || "👋"} ${e.payload.name || "Someone"} sent you this`); }
+        if (e.type === "question" && S.view === "home") paintQuestion();
         if (e.type === "opal") toast("✨ " + (e.payload.text || ""));
         if (e.type === "place") toast(`${e.payload.emoji || "📍"} ${e.payload.name} ${e.payload.kind === "arrive" ? "arrived at" : "left"} ${e.payload.place}`);
         for (const v of REDRAW[e.type] || []) views.add(v);
         if (REDRAW[e.type]) need = true;
       }
-      if (need) { await refresh(); if (views.has(S.view) && !document.querySelector(".scrim")) show(S.view); }
+      if (need) { await refresh(); checkSOS(); if (views.has(S.view) && !document.querySelector(".scrim")) show(S.view); }
     } catch (e) { await new Promise(r => setTimeout(r, 8000)); }
   }
 }
 ["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => addEventListener(ev, () => { const was = Date.now() - S.lastInput > 30 * 60e3; S.lastInput = Date.now(); if (was && S.running) refresh().then(() => show(S.view)); }, { passive: true }));
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S.running) refresh().then(() => { if (!document.querySelector(".scrim")) show(S.view); }).catch(() => { }); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.running) refresh().then(() => { checkSOS(); if (!document.querySelector(".scrim")) show(S.view); }).catch(() => { }); });
 
 async function start() {
   if (!S.token) return welcome(new URLSearchParams(location.search).get("join") ? "join" : "start");
   try { await refresh(); } catch (e) { if (!S.token) return; $("#root").innerHTML = `<div class="gate dk"><div class="in"><div class="gem-lg" style="margin:0 auto">${I.orb}</div><h1 style="font-size:32px">Opal can't reach the server</h1><p class="muted">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">Try again</button></div></div>`; return; }
   if (store("opal_gate") === "1" && !installed()) return gate();
-  shell(); show(S.view);
+  shell(); show(S.view); checkSOS();
+  if (window.OPAL_SOS_TEST) { const k = S.members.find(m => m.id !== S.me.id) || S.me; setTimeout(() => sosOverlay({ from: k.id, name: k.name, emoji: k.emoji, lat: k.location && k.location.lat, lng: k.location && k.location.lng, test: 1 }), 300); }
   S.running = !window.OPAL_SHOT; if (S.running) loop();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => { });
 }

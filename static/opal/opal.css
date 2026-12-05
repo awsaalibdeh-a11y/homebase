@@ -331,3 +331,35 @@ button.tile:hover { transform: translateY(-2px); }
 /* the shared account button (hub.js) lives in Settings in Opal */
 .hub-chip { display: none !important; }
 @media (max-width: 960px) { .hub-credit { bottom: calc(92px + env(safe-area-inset-bottom)) !important; right: 14px !important; opacity: .75; } }
+
+/* ---- SOS: the whole screen, for everyone in the family, for 10 seconds ---- */
+.sosx { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 22px; background: radial-gradient(circle at 50% 35%, #c3243b, #6d0f1d 70%, #2a070c); color: #fff; animation: fade .2s; overflow-y: auto; }
+.sosx::before { content: ""; position: absolute; inset: 0; border: 10px solid rgba(255, 255, 255, .85); animation: sosflash .8s steps(2) infinite; pointer-events: none; }
+@keyframes sosflash { 50% { border-color: transparent; } }
+.sosx-in { width: min(560px, 100%); text-align: center; position: relative; }
+.sosx-av { width: 116px; height: 116px; border-radius: 40px; margin: 0 auto; display: grid; place-items: center; font-size: 60px; background: rgba(255, 255, 255, .14); box-shadow: 0 0 0 0 rgba(255, 255, 255, .6); animation: sosring 1.2s infinite; overflow: hidden; }
+.sosx-av img { width: 100%; height: 100%; object-fit: cover; }
+@keyframes sosring { 70% { box-shadow: 0 0 0 30px rgba(255, 255, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } }
+.sosx-tag { display: inline-block; margin-top: 20px; padding: 6px 16px; border-radius: 999px; background: #fff; color: #b01e33; font-weight: 900; letter-spacing: .12em; font-size: 13px; }
+.sosx h1 { font-size: clamp(36px, 7vw, 58px); margin: 12px 0 8px; color: #fff; }
+.sosx-where { font-size: 19px; font-weight: 700; opacity: .92; }
+.sosx-map { height: 210px; border-radius: 22px; overflow: hidden; margin-top: 20px; border: 3px solid rgba(255, 255, 255, .55); }
+.sosx .leaflet-tile-pane { filter: none; }
+.sosx .btn { background: rgba(255, 255, 255, .16); color: #fff; box-shadow: none; } .sosx .btn.primary { background: #fff; color: #b01e33; }
+.sosx-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .25); margin-top: 24px; overflow: hidden; }
+.sosx-bar i { display: block; height: 100%; background: #fff; animation: sosbar 10s linear forwards; }
+@keyframes sosbar { from { width: 100%; } to { width: 0; } }
+
+/* ---- fun ---- */
+.rain { position: fixed; inset: 0; pointer-events: none; z-index: 8000; overflow: hidden; }
+.rain span { position: absolute; top: -60px; animation: fall 2.6s cubic-bezier(.3, .6, .5, 1) forwards; }
+@keyframes fall { to { transform: translate(var(--x), 110vh) rotate(260deg); opacity: .2; } }
+.qotd { margin-top: var(--gap); background: linear-gradient(135deg, var(--raise), var(--raise)) padding-box; position: relative; }
+.qotd::before { content: ""; position: absolute; left: 0; top: 22px; bottom: 22px; width: 4px; border-radius: 0 4px 4px 0; background: var(--opal); }
+.streak { font-weight: 800; font-size: 13px; padding: 5px 11px; border-radius: 999px; background: #1f1d1b; color: #f7cdb8; }
+.board { margin-bottom: var(--gap); }
+.podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-top: 18px; }
+.pod { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 10px; border-radius: 20px; box-shadow: var(--in-sm); background: var(--sunk); position: relative; }
+.pod .medal { position: absolute; top: 8px; right: 12px; font-size: 22px; }
+.waves .chip { font-size: 20px; padding: 6px 12px; }
+.sysmsg { box-shadow: none; background: transparent; padding: 2px 10px; font-size: 11.5px; }
