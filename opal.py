@@ -966,8 +966,15 @@ Only add actions the person clearly asked for. Otherwise "actions": []."""
         return jsonify(ok=True)
 
     # ------------------------------------------------------------ app updates: the installed app asks "is there a newer Opal?"
-    WEB_VERSION, WEB_NAME = 84, "8.4"
+    WEB_VERSION, WEB_NAME = 90, "9.0"
     WHATS_NEW = [
+        {"version": 90, "name": "9.0", "items": [["", "A new soft, tactile look", "Calm sculpted cards, clear numbers, and a dark mode in Settings, Look."],
+                                                 ["", "One floating dock", "Overview, Activity, Co-Pilot, Controls and Safety, the same on phone and computer."],
+                                                 ["", "Overview", "Pick a child at the top: their devices, usefulness score, Screen Bank, time today, and one-tap Pause all devices or Family mode."],
+                                                 ["", "Activity", "One timeline across phone, tablet and laptop, with a Productive, Creative and Passive breakdown."],
+                                                 ["", "Controls, sorted", "Every rule and tool in five groups, with search and switches right in the list."],
+                                                 ["", "Safety", "The map, safe zones, battery, SOS and safety triage together."],
+                                                 ["", "Co-Pilot", "Tap the blue orb for the daily digest, rule suggestions and the study buddy."]]},
         {"version": 84, "name": "8.4", "items": [["", "Money jars", "Spend, Save and Give jars in Family, Tools. Parents add allowance; kids choose the split and set a savings goal."],
                                                  ["", "Grandparents and mentors", "Make a link so they can send a note or gift up to 30 minutes a week. They can't see anything else."],
                                                  ["", "Going-live lock and ad labels", "The Go live button pauses until you allow an hour; paid posts get a small \"That's an ad\" note."],

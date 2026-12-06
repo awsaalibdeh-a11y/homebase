@@ -5,7 +5,7 @@
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
-const VERSION = 84;
+const VERSION = 90;
 // screenshots of the made-up test family on a developer's own computer only: /app#t=<token>&v=<view>
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.hash.startsWith("#t=")) { const h = new URLSearchParams(location.hash.slice(1)); try { localStorage.setItem("hb_token", h.get("t")); if (h.get("v")) localStorage.setItem("opal_view", h.get("v")); if (h.get("s")) localStorage.setItem("opal_sub", h.get("s")); if (h.get("th")) localStorage.setItem("opal_look", h.get("th")); if (h.get("g")) localStorage.setItem("opal_gate", "1"); if (h.get("sos")) window.OPAL_SOS_TEST = true; } catch (e) { } window.OPAL_SHOT = true; try { sessionStorage.setItem("legion.splash", "1"); } catch (e) { } history.replaceState(null, "", location.pathname); }
 const S = { token: store("hb_token") || "", me: null, fam: null, members: [], places: [], view: store("opal_view") || "home", sub: store("opal_sub") || "calendar", thread: 0, msgs: [], cursor: -1, rest: { quiet: 7, until: 0 }, lastInput: Date.now(), running: false, map: null, mini: null, imgs: {}, ai: [], sosSeen: {} };
@@ -247,15 +247,9 @@ function gate() {
 /* ---------------------------------------------------------------- the shell */
 const NAV = () => [["home", "Home", I.home], ["map", "Map", I.map], ["chat", "Chat", I.chat], [meIs("parent") ? "kids" : "me", meIs("parent") ? "Kids" : "Me", I.kids], ["family", "Family", I.family]];
 function shell() {
-  $("#root").innerHTML = `<div class="app"><aside class="side dk"><div class="logo"><div class="gem">${I.orb}</div><b>Opal</b></div>
-      ${NAV().map(([k, t, ic]) => `<button class="navb" data-v="${k}">${ic}${t}</button>`).join("")}
-      <button class="searchb" id="srch">${I.search}<span>Search</span><kbd>Ctrl K</kbd></button>
-      <div class="lab">${esc(S.fam.name)}</div><div class="fam-mini" id="fammini"></div>
-      <div class="foot"><button class="askbtn" data-v="ai"><span style="font-size:22px">✨</span><span>Ask Opal<small>Your family's assistant</small></span></button><button class="navb" data-v="settings">${I.gear}Settings</button></div></aside>
-    <main class="main" id="main"></main>
-    <nav class="tabs dk">${NAV().map(([k, t, ic]) => `<button data-v="${k}">${ic}<span>${t}</span></button>`).join("")}</nav></div>`;
-  $$(".side [data-v], .tabs [data-v]").forEach(b => b.onclick = () => show(b.dataset.v));
-  $("#srch").onclick = palette;
+  $("#root").innerHTML = `<div class="app app9"><main class="main" id="main"></main>
+    <nav class="dock" aria-label="Main"><span class="pill9"></span>${DOCK().map(([k, t, ic]) => `<button data-v="${k}" class="${k === "copilot" ? "orb" : ""}" aria-label="${t}"><span class="dk-ic">${ic}</span><span class="dk-t">${t}</span></button>`).join("")}</nav></div>`;
+  $$(".dock [data-v]").forEach(b => b.onclick = () => show(b.dataset.v));
 }
 function paintFamMini() {
   const el = $("#fammini"); if (!el) return;
@@ -263,19 +257,27 @@ function paintFamMini() {
   $$("[data-p]", el).forEach(b => b.onclick = () => personSheet(byId(+b.dataset.p))); hydrate(el);
 }
 function show(v, sub) {
+  if (v === "copilot") { copilotSheet(); return; }
   if (v === "kids" && !meIs("parent")) v = "me";
   if (v === "me" && meIs("parent")) v = "kids";
   S.view = v; store("opal_view", v); if (sub) { S.sub = sub; store("opal_sub", sub); }
-  $$(".side [data-v], .tabs [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  $$(".dock [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === (DOCK_OF[v] || ""))); requestAnimationFrame(dockPill);
+  if (S.smap && v !== "safety") { S.smap.remove(); S.smap = null; }
   const main = $("#main"); main.scrollTop = 0;
   if (S.map && v !== "map") { S.map.remove(); S.map = null; }
   if (S.mini && v !== "home") { S.mini.remove(); S.mini = null; }
-  ({ home: viewHome, map: viewMap, chat: viewChat, kids: viewKids, me: viewMe, family: viewFamily, ai: viewAI, settings: viewSettings, privacy: viewPrivacy })[v]();
+  ({ home: viewHome, activity: viewActivity, controls: viewControls, safety: viewSafety, map: viewMap, chat: viewChat, kids: viewKids, me: viewMe, family: viewFamily, ai: viewAI, settings: viewSettings, privacy: viewPrivacy })[v]();
   hydrate(main); paintFamMini();
 }
-const mobBtns = () => `<button class="icon-btn mob" data-srch aria-label="Search">${I.search}</button><button class="icon-btn mob" data-ai aria-label="Ask Opal" style="background:var(--opal);color:#2a2233">${I.spark}</button><button class="icon-btn mob" id="gear" aria-label="Settings">${I.gear}</button>`;
-const header = (title, sub, right = "") => `<div class="top"><div class="grow"><h1>${title}</h1>${sub ? `<div class="muted small" style="margin-top:4px">${sub}</div>` : ""}</div>${right}${mobBtns()}</div>`;
-function wireHeader() { const g = $("#gear"); if (g) g.onclick = () => show("settings"); $$("[data-ai]").forEach(b => b.onclick = () => show("ai")); $$("[data-srch]").forEach(b => b.onclick = palette); }
+const header = (title, sub, right = "") => `${topbar()}<div class="top"><div class="grow"><h1>${title}</h1>${sub ? `<div class="muted small" style="margin-top:2px">${sub}</div>` : ""}</div>${right}</div>`;
+function wireHeader() {
+  const g = $("#gear"); if (g) g.onclick = () => show("settings");
+  $$("[data-ai]").forEach(b => b.onclick = () => show("ai")); $$("[data-srch]").forEach(b => b.onclick = palette);
+  $$("[data-chat9]").forEach(b => b.onclick = () => show("chat")); $$("[data-log9]").forEach(b => b.onclick = () => show("family", "log"));
+  $$("[data-kid]").forEach(b => b.onclick = () => { if (b.classList.contains("on")) return personSheet(byId(+b.dataset.kid)); store("opal_kid", b.dataset.kid); S.sync9 = ""; show(S.view); });
+  $$("[data-me9]").forEach(b => b.onclick = () => personSheet(S.me));
+  if (kidSel()) paintSync();
+}
 
 /* ---------------------------------------------------------------- Home */
 function briefLines(chores, plans, rems) {
@@ -299,7 +301,7 @@ function briefLines(chores, plans, rems) {
 async function viewHome() {
   const me = S.me, kids = S.members.filter(m => m.role === "child");
   $("#main").innerHTML = `<div class="view">
-    <div class="top mobbar"><div class="logo" style="padding:0"><div class="gem">${I.orb}</div><b>Opal</b></div><div class="grow"></div>${mobBtns()}</div>
+    ${topbar()}<div class="bento" id="bento9"></div>
     <div class="card dk hero"><div style="position:relative;z-index:1"><h1>${greet()}, ${esc(first(me.name))}</h1>
         <div class="meta"><span>${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</span><span id="wxchip" class="hidden"></span>${me.status ? `<span>${esc(me.status.emoji || "")} ${esc(me.status.text || "")}</span>` : ""}</div>
         <div class="brief" id="brief"><div>Getting your day ready…</div></div></div>
@@ -314,7 +316,7 @@ async function viewHome() {
     <div class="sec-h"><h2>Today</h2></div><div class="tiles" id="today"><div class="card tile skel"></div><div class="card tile skel"></div><div class="card tile skel"></div><div class="card tile skel"></div></div>
     <div class="sec-h"><h2>What's been happening</h2><button data-goto="chat">Open chat</button></div><div class="card feed" id="feed"><div class="skel-line"></div><div class="skel-line"></div><div class="skel-line" style="width:60%"></div></div>
   </div>`;
-  wireHeader();
+  wireHeader(); paintBento($("#bento9"));
   $$("[data-p]").forEach(b => b.onclick = () => personSheet(byId(+b.dataset.p)));
   holdSOS($("#sosb")); $("#okb").onclick = checkIn; $("#stb").onclick = statusSheet; $("#wkb").onclick = walkSheet; $("#mdb").onclick = () => show("family", "medical");
   if (meIs("child")) paintKidHome();
@@ -552,7 +554,7 @@ async function viewKids() {
     const w = weeks[i], days = [];
     for (let d = 6; d >= 0; d--) { const key = new Date(Date.now() - d * 864e5).toISOString().slice(0, 10), row = w && w.days.find(x => x.day === key); days.push({ key, sec: row ? row.total : 0 }); }
     const top = Math.max(1, ...days.map(d => d.sec), lim * 60);
-    return `<div class="card kid"><div style="display:flex;flex-direction:column;align-items:center;gap:10px">${avatar(k, "lg")}<div class="ring" style="--p:${pct};--c:${pct >= 100 ? "var(--bad)" : "var(--accent)"}"><span>${k.screen && k.screen.hidden ? "off" : mins(today)}<small>${lim ? "of " + mins(lim * 60) : "today"}</small></span></div></div>
+    return `<div class="card kid"><div style="display:flex;flex-direction:column;align-items:center;gap:10px">${avatar(k, "lg")}<div class="ring" style="--p:${pct};--c:${pct >= 100 ? "var(--warn)" : "var(--good)"}"><span>${k.screen && k.screen.hidden ? "off" : mins(today)}<small>${lim ? "of " + mins(lim * 60) : "today"}</small></span></div></div>
       <div><div class="row between"><div><h2>${esc(k.name)}</h2><div class="muted small">${esc(whereText(k))}${k.screen && k.screen.top ? " · most: " + esc(k.screen.top) : ""}</div></div><span class="pts">${(chores.points || {})[k.id] || (rewards.balance || {})[k.id] || 0} pts</span></div>
         ${k.screen && k.screen.hidden ? `<div class="lockbar" style="color:var(--mute)">${esc(first(k.name))} switched screen time sharing off</div>` : `<div class="bars">${days.map(d => `<div><i class="${lim && d.sec > lim * 60 ? "over" : ""}" style="height:${Math.max(3, d.sec / top * 100)}%"></i><span>${new Date(d.key).toLocaleDateString([], { weekday: "narrow" })}</span></div>`).join("")}</div>`}
         ${k.lock ? `<div class="lockbar">🔒 Locked until ${clock(k.lock.until)} <button class="btn sm" data-unlock="${k.id}" style="margin-left:auto">Unlock</button></div>` : ""}
@@ -926,7 +928,7 @@ async function refresh() {
   S.fam = d.family; S.members = d.members; S.places = d.places || []; S.me = S.members.find(m => m.id === d.me);
   return d;
 }
-const REDRAW = { walk: ["home", "map"], walk_done: ["home", "map"], challenge: ["family"], location: ["home", "map"], member: ["home", "kids", "me", "map"], place: ["home", "map"], status: ["home"], chores: ["kids", "me"], ask: ["kids"], bounty: ["family"], contract: ["family"], hll: ["family"], queue: ["family"], routine: ["family"], list: ["home", "family"] };
+const REDRAW = { walk: ["home", "map"], walk_done: ["home", "map"], challenge: ["family"], location: ["home", "map", "safety"], member: ["home", "kids", "me", "map", "safety", "controls"], place: ["home", "map", "safety"], status: ["home"], chores: ["kids", "me", "controls"], ask: ["kids", "controls"], bounty: ["family"], contract: ["family"], hll: ["family"], queue: ["family"], routine: ["family"], list: ["home", "family"] };
 async function loop() {
   while (S.running) {
     if (resting()) { await new Promise(r => setTimeout(r, 15000)); continue; }
@@ -1206,7 +1208,7 @@ async function paintKidHome() {
   const c = (ch.challenges || []).find(x => x.active), doneToday = c && (c.checks[me.id] || []).includes(c.today);
   const next = (rewards.rewards || []).filter(r => r.cost > pts).sort((a, b) => a.cost - b.cost)[0];
   el.innerHTML = `<div class="kh"><div class="kh-pts"><b>${pts}</b><small>points</small>${next ? `<div class="kh-next">${next.cost - pts} more for ${esc(next.emoji || "🎁")} ${esc(next.title)}</div>` : ""}</div>
-      <div class="kh-ring"><div class="ring sm" style="--p:${pct};--c:${pct >= 100 ? "var(--bad)" : "var(--accent)"}"><span>${mins(today)}<small>${lim ? "of " + mins(lim * 60) : "today"}</small></span></div></div>
+      <div class="kh-ring"><div class="ring sm" style="--p:${pct};--c:${pct >= 100 ? "var(--warn)" : "var(--good)"}"><span>${mins(today)}<small>${lim ? "of " + mins(lim * 60) : "today"}</small></span></div></div>
       <div class="kh-jobs"><b>${jobs.length ? `${jobs.length} job${jobs.length === 1 ? "" : "s"} to do` : "No jobs right now 🎉"}</b>${jobs.slice(0, 3).map(j => `<div class="small">${esc(j.emoji || "🧹")} ${esc(j.title)} <span class="accent">+${j.points}</span></div>`).join("")}<button class="btn sm" id="khme" style="margin-top:8px">Open Me</button></div></div>
     ${c ? `<div class="kh-ch"><span style="font-size:22px">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.title)}</b><div class="tiny muted">${(c.checks[me.id] || []).length} of ${c.days} days</div></div><button class="btn ${doneToday ? "" : "primary"} sm" id="khch">${doneToday ? "✓ Done today" : "Mark today done"}</button></div>` : ""}<div id="khbank"></div>`;
   paintBank($("#khbank"), true);
@@ -2051,6 +2053,270 @@ function ringSheet(m) {
     <input class="field" id="rnote" maxlength="120" placeholder="Note on the lock screen, e.g. Call Mum, dinner's ready"><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rok">Ring now</button></div>`,
     (s, close) => $("#rok", s).onclick = async () => { if (await go(() => api(`/api/members/${m.id}/ring`, "POST", { note: $("#rnote", s).value }), "Ringing")) close(); });
 }
+
+/* ================================================================ 9.0 "Soft Tactile": floating dock, top bar, Overview / Activity / Controls / Safety / Co-Pilot */
+I.sliders = '<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>';
+I.pulse = '<svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>';
+I.shield = '<svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.7 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.8 7.5-9.5V6z"/></svg>';
+I.chev = '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
+I.phone = '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg>';
+I.tablet = '<svg viewBox="0 0 24 24"><rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M11 18h2"/></svg>';
+
+const DOCK = () => [["home", "Overview", I.home], ["activity", "Activity", I.pulse], ["copilot", "Co-Pilot", I.spark], ["controls", meIs("parent") ? "Controls" : "Me", I.sliders], ["safety", "Safety", I.shield]];
+const DOCK_OF = { home: "home", activity: "activity", controls: "controls", safety: "safety", map: "safety", chat: "home", kids: "controls", me: "controls", family: "controls", ai: "copilot" };
+const kidsOf = () => S.members.filter(m => m.role === "child");
+function kidSel() {
+  if (!meIs("parent")) return S.me;
+  const ks = kidsOf(); return ks.find(k => k.id === +store("opal_kid")) || ks[0] || null;
+}
+function dockPill() {
+  const on = $(".dock button.on:not(.orb)"), pill = $(".dock .pill9");
+  if (!pill) return;
+  if (!on) { pill.style.opacity = 0; return; }
+  pill.style.opacity = 1; pill.style.width = on.offsetWidth + "px"; pill.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+addEventListener("resize", () => dockPill());
+
+/* the top bar: child switcher, live sync badge, log + chat + settings */
+function topbar() {
+  const par = meIs("parent"), ks = kidsOf(), sel = kidSel();
+  const who = par && ks.length ? ks.map(k => `<button class="kav ${sel && sel.id === k.id ? "on" : ""}" data-kid="${k.id}" title="${esc(first(k.name))}">${avatar(k)}</button>`).join("") : `<button class="kav on" data-me9>${avatar(S.me)}</button>`;
+  return `<div class="top9"><div class="who9">${who}</div>
+    <button class="sync9" id="sync9" title="Linked devices"><i></i><span>${S.sync9 ? S.sync9 : "Syncing"}</span></button>
+    <div class="acts9"><button class="icon-btn" data-srch aria-label="Search">${I.search}</button><button class="icon-btn" data-chat9 aria-label="Chat">${I.chat}</button><button class="icon-btn" data-log9 aria-label="Activity log">${I.listi}</button><button class="icon-btn" id="gear" aria-label="Settings">${I.gear}</button></div></div>`;
+}
+async function paintSync() {
+  const k = kidSel(), el = $("#sync9 span"); if (!k || !el) return;
+  const fresh = S.syncD && S.syncK === k.id && Date.now() - S.syncT < 30000;
+  const d = fresh ? S.syncD : await api(`/api/opal/devices?member=${k.id}`).catch(() => null); if (!d) return;
+  S.syncD = d; S.syncK = k.id; if (!fresh) S.syncT = Date.now();
+  const n = d.devices.length, live = d.devices.filter(x => x.status !== "Offline").length;
+  S.sync9 = n ? `${n}<span class="lg"> device${n === 1 ? "" : "s"}</span> synced` : "No devices";
+  const b = $("#sync9"); if (!b) return;
+  b.querySelector("span").innerHTML = S.sync9; b.classList.toggle("live", live > 0);
+  b.onclick = () => sheet(`<h2>${esc(first(k.name))}'s devices</h2><p class="muted small">One allowance across every screen. Minutes from each device add up.</p>
+    <div class="list" style="margin-top:12px">${d.devices.map(x => `<div class="item"><span class="dot9 ${x.status === "Active now" ? "live" : x.status === "Idle" ? "idle" : ""}"></span><div class="grow"><b>${esc(x.name)}</b><div class="muted small">${x.status}${x.battery >= 0 ? " · " + x.battery + "%" : ""}${x.seen ? " · seen " + ago(x.seen) : ""}</div></div><b class="tab">${mins((d.today || {})[x.name] || 0)}</b></div>`).join("") || `<div class="empty small">Nothing linked yet. Install Opal on their phone, or link a computer from Controls.</div>`}</div>
+    <div class="acts"><button class="btn primary" data-close>Done</button></div>`);
+}
+
+/* ---- Overview: the bento block on top of Home */
+function devDots(devs) {
+  const want = [["Phone", I.phone, x => x.kind === "android" || /phone/i.test(x.name)], ["Tablet", I.tablet, x => /tablet|ipad/i.test(x.name)], ["Laptop", I.laptop, x => x.kind === "windows" || /laptop|computer|pc|windows|mac/i.test(x.name)]];
+  return want.map(([n, ic, f]) => { const d = devs.find(f); const st = d ? d.status : "Not linked";
+    return `<div class="devd ${d ? (st === "Active now" ? "live" : st === "Idle" ? "idle" : "off") : "none"}"><span class="ic">${ic}</span><div><b>${n}</b><small>${st}</small></div><i></i></div>`; }).join("");
+}
+async function paintBento(el) {
+  if (!el) return;
+  const k = kidSel(), par = meIs("parent");
+  if (!k) { el.innerHTML = par ? `<div class="card b-full empty">Add a child from Settings to see their day here.</div>` : ""; return; }
+  el.innerHTML = `<div class="card b-full skel" style="height:150px"></div><div class="card skel" style="height:150px"></div><div class="card skel" style="height:150px"></div>`;
+  const [dev, act, bank, rules] = await Promise.all([api(`/api/opal/devices?member=${k.id}`).catch(() => ({ devices: [] })), api(`/api/opal/activity?member=${k.id}`).catch(() => null),
+    api(`/api/opal/bank?member=${k.id}`).catch(() => null), api("/api/rules").catch(() => ({ limits: {} }))]);
+  if (!el.isConnected) return;
+  const t = act ? act.today : { score: null, total: 0, sums: {} }, sc = t.score, lim = (rules.limits || {})[k.id] || 0, today = Math.max(k.screen && !k.screen.hidden ? k.screen.today : 0, t.total || 0);
+  const kids = kidsOf(), allLocked = kids.length && kids.every(x => x.lock), fam = S.focus && S.focus.until > Date.now() / 1000;
+  const tot = Math.max(1, t.total), seg = ["productive", "creative", "social", "passive"].map(b => (t.sums || {})[b] ? `<i class="b-${b}" style="width:${t.sums[b] / tot * 100}%"></i>` : "").join("");
+  el.innerHTML = `
+    <div class="card b-full prof9"><div class="row">${avatar(k, "lg")}<div class="grow"><h2>${esc(k.name)}</h2><div class="muted small">${esc(whereText(k))}</div></div>${par && kids.length > 1 ? `<button class="btn sm" id="kswap">Switch</button>` : ""}</div>
+      <div class="devs9">${devDots(dev.devices || [])}</div></div>
+    <div class="card stat9"><div class="ring ${sc === null ? "" : sc >= 50 ? "good" : "warn"}" style="--p:${sc || 0}"><span class="tab">${sc === null ? "–" : sc}<small>of 100</small></span></div><div class="st-l">Usefulness today</div></div>
+    <div class="card stat9"><div class="big9 tab">${bank ? bank.balance : 0}<small>min</small></div><div class="track9"><i style="width:${Math.min(100, (bank ? bank.balance : 0) / 120 * 100)}%"></i></div><div class="st-l">Screen Bank</div></div>
+    <div class="card stat9"><div class="big9 tab">${mins(today)}</div><div class="track9 ${lim && today >= lim * 60 ? "over" : ""}"><i style="width:${lim ? Math.min(100, today / (lim * 60) * 100) : Math.min(100, today / 7200 * 100)}%"></i></div><div class="st-l">${lim ? "of " + mins(lim * 60) + " today" : "Screen time today"}</div></div>
+    <div class="card stat9"><div class="big9 tab">${(dev.devices || []).filter(x => x.status !== "Offline").length}<small>/ ${(dev.devices || []).length}</small></div><div class="track9"><i style="width:${(dev.devices || []).length ? (dev.devices.filter(x => x.status !== "Offline").length / dev.devices.length * 100) : 0}%"></i></div><div class="st-l">Devices online</div></div>
+    ${t.total ? `<div class="card b-full"><div class="row between"><b>Today's mix</b><button class="btn sm" data-goto9="activity">Timeline</button></div><div class="mix" style="margin-top:10px">${seg}</div><div class="mix-key">${Object.keys(BADGE).map(b => `<span><i class="b-${b}"></i>${BADGE[b]} <span class="tab">${mins((t.sums || {})[b] || 0)}</span></span>`).join("")}</div></div>` : ""}
+    ${par ? `<div class="card b-full sw9"><label class="tg"><div class="grow"><b>Pause all devices</b><div class="muted small">${allLocked ? "Every child's devices are locked." : "Locks every child's phone and computer for an hour."}</div></div><input type="checkbox" id="pall" ${allLocked ? "checked" : ""}></label>
+      <label class="tg"><div class="grow"><b>Family mode</b><div class="muted small">${fam ? "On until " + clock(S.focus.until) + ". Only what matters gets through." : "Holds notifications that can wait, for everyone. SOS always comes through."}</div></div><input type="checkbox" id="fmode" ${fam ? "checked" : ""}></label></div>` : ""}`;
+  hydrate(el);
+  const sw = $("#kswap", el); if (sw) sw.onclick = () => { const i = kids.findIndex(x => x.id === k.id); store("opal_kid", String(kids[(i + 1) % kids.length].id)); show(S.view); };
+  $$("[data-goto9]", el).forEach(b => b.onclick = () => show(b.dataset.goto9));
+  const pa = $("#pall", el); if (pa) pa.onchange = async () => {
+    pa.disabled = true;
+    for (const x of kids) await (pa.checked ? api("/api/lock", "POST", { member: x.id, minutes: 60, reason: "Paused for a bit from Overview" }) : x.lock ? api(`/api/lock/${x.id}/release`, "POST") : null)?.catch(() => { });
+    toast(pa.checked ? "All devices paused for an hour" : "All devices unlocked"); await refresh(); show(S.view);
+  };
+  const fm = $("#fmode", el); if (fm) fm.onchange = async () => { const r = await go(() => api("/api/opal/focus", "POST", { minutes: fm.checked ? 60 : 0 }), fm.checked ? "Family mode on for an hour" : "Family mode off"); if (r) { S.focus = { until: r.until }; focusBar(); } paintBento(el); };
+}
+
+/* ---- Activity: one timeline across every screen */
+async function viewActivity() {
+  const k = kidSel();
+  $("#main").innerHTML = `<div class="view">${header("Activity", k ? `What ${esc(first(k.name))} did today, on every screen` : "")}<div id="act9"><div class="card skel" style="height:220px"></div></div></div>`; wireHeader();
+  if (!k) { $("#act9").innerHTML = `<div class="card empty">No children in the family yet.</div>`; return; }
+  const [d, dev, rules] = await Promise.all([api(`/api/opal/activity?member=${k.id}`).catch(() => null), api(`/api/opal/devices?member=${k.id}`).catch(() => ({ devices: [], today: {} })), api("/api/rules").catch(() => ({ limits: {} }))]);
+  const el = $("#act9"); if (!el || S.view !== "activity") return;
+  if (!d) { el.innerHTML = `<div class="card empty">Couldn't load activity. Pull to refresh in a moment.</div>`; return; }
+  const t = d.today, tot = Math.max(1, t.total), devs = [...new Set(t.apps.map(a => a.device || "Phone"))];
+  const seg = ["productive", "creative", "social", "passive"].map(b => t.sums[b] ? `<i class="b-${b}" style="width:${t.sums[b] / tot * 100}%"></i>` : "").join("");
+  const top = t.apps.slice().sort((a, b) => b.sec - a.sec)[0];
+  el.innerHTML = `<div class="bento">
+      <div class="card stat9"><div class="ring ${t.score === null ? "" : t.score >= 50 ? "good" : "warn"}" style="--p:${t.score || 0}"><span class="tab">${t.score === null ? "–" : t.score}<small>of 100</small></span></div><div class="st-l">Usefulness</div></div>
+      <div class="card stat9"><div class="big9 tab">${mins(t.total)}</div><div class="st-l">Across ${devs.length || 0} device${devs.length === 1 ? "" : "s"}</div></div>
+      <div class="card stat9"><div class="big9 sm9">${top ? esc(top.label) : "–"}</div><div class="st-l">${top ? "Most used · " + mins(top.sec) : "Most used"}</div></div>
+      <div class="card stat9"><div class="big9 tab">${Math.round(((t.sums.productive || 0) + (t.sums.creative || 0)) / tot * 100)}<small>%</small></div><div class="st-l">Learning and making</div></div>
+      ${t.total ? `<div class="card b-full"><b>Productive, creative or passive</b><div class="mix" style="margin-top:10px">${seg}</div><div class="mix-key">${Object.keys(BADGE).map(b => `<span><i class="b-${b}"></i>${BADGE[b]} <span class="tab">${mins(t.sums[b])}</span></span>`).join("")}</div></div>` : ""}
+      <div class="card b-full"><b>Daily digest</b><ol class="digest">${d.digest.map(x => `<li>${esc(x)}</li>`).join("")}</ol><div id="ext9"></div></div>
+      <div class="card b-full"><div class="row between wrap"><b>Today, every screen</b><div class="row wrap" id="dvf"><button class="chip on" data-d="">All</button>${devs.map(x => `<button class="chip" data-d="${esc(x)}">${esc(x)}</button>`).join("")}</div></div>
+        <div class="tl9" id="tl9"></div></div>
+      <div class="card b-full"><b>Usefulness this week</b><div class="bars">${d.week.slice().reverse().map(w => `<div title="${w.day}: ${w.score === null ? "no screen time" : w.score}"><i style="height:${w.score === null ? 3 : Math.max(3, w.score)}%"></i><span>${new Date(w.day).toLocaleDateString([], { weekday: "narrow" })}</span></div>`).join("")}</div></div>
+      ${d.advice.length ? `<div class="card b-full"><b>Suggestions</b><div class="list" style="margin-top:8px">${d.advice.map((a, i) => `<div class="item"><div class="grow"><b>${esc(a.title)}</b><div class="muted small">${esc(a.text)}</div></div><button class="btn sm" data-adv="${i}">${a.action === "bonus" ? "Give it" : a.action === "toggle" ? "Turn on" : "Open"}</button></div>`).join("")}</div></div>` : ""}
+      <div class="card b-full"><b>Talk about it</b><div class="well" style="margin-top:8px">${esc(d.prompt)}</div>
+        <div class="acts left" style="flex-wrap:wrap">${meIs("parent") ? `<button class="btn sm" id="ains">Two-week insights</button>` : ""}<button class="btn sm" data-log9>Activity log</button><button class="btn sm" id="arep">Weekly report</button></div></div>
+    </div><div class="tiny muted" style="margin:10px 4px">From app names and categories only: Opal never reads what's inside an app. Score: learning and creating count fully, messaging half, watching and games don't.</div>`;
+  const paintTl = f => {
+    const rows = t.apps.filter(a => !f || (a.device || "Phone") === f).sort((a, b) => b.last - a.last);
+    $("#tl9").innerHTML = rows.length ? rows.map(a => `<div class="tl9-r"><time class="tab">${clock(a.last)}</time><span class="tl9-dot b-${a.badge}"></span><div class="grow"><b>${esc(a.label)}</b><div class="tiny muted"><span class="badge b-${a.badge}">${BADGE[a.badge]}</span> ${esc(a.context)}${a.device ? ` · <span class="dev">${esc(a.device)}</span>` : ""}</div></div><b class="tab">${mins(a.sec)}</b></div>`).join("") : `<div class="muted small" style="padding:10px 0">Nothing counted yet today.</div>`;
+  };
+  paintTl(""); pickRow(el, "#dvf", b => paintTl(b.dataset.d));
+  activityExtras(k, el); wireHeader();
+  const ins = $("#ains"); if (ins) ins.onclick = () => insightsSheet(k, (rules.limits || {})[k.id] || 0);
+  $("#arep").onclick = () => show("family", "report");
+  $$("[data-adv]", el).forEach(b => b.onclick = async () => { const a = d.advice[+b.dataset.adv];
+    if (a.action === "routines") return show("family", "routines");
+    if (a.action === "limit") return limitSheet(k, rules);
+    if (await go(() => api("/api/opal/advice", "POST", { member: k.id, ...a }), "Done")) b.disabled = true; });
+}
+
+/* ---- Controls: every rule and tool, sorted into five groups, searchable */
+const CTRL_CATS = [["screen", "Screen Time"], ["ai", "AI & Safety"], ["school", "School & Focus"], ["health", "Health & Sleep"], ["family", "Family & Economy"]];
+function ctrlItems(rules) {
+  const k = kidSel(), fam = s => () => show("family", s), tools = fam("tools"), kn = k ? first(k.name) : "your child";
+  const G = (g, t, s) => ({ g, t, s }), O = (t, s, open, btn) => ({ t, s, open, btn }), T = (set, t, s) => ({ set, t, s });
+  return {
+    screen: [O("Kids dashboard", "Every child's screen time, locks, jobs, rewards and house rules on one page", () => show("kids"), "Open"),
+      O(`Daily limit for ${kn}`, "Only playing and watching count; schoolwork never does", () => k && limitSheet(k, rules)),
+      O(`Lock ${kn}'s devices`, "Phone and computer, for a set time, with a reason", () => k && lockSheet(k)),
+      O(`Pause games for ${kn}`, "Pick apps to close until the time is up", () => k && pauseSheet(k)),
+      O("Computers and tablets", "Link a Windows PC or another device to the same allowance", () => k && devicesSheet(k)),
+      T("asks", ...TOGGLE_TXT.asks), T("grace", ...TOGGLE_TXT.grace), T("rollover", ...TOGGLE_TXT.rollover), T("reading", ...TOGGLE_TXT.reading), T("homework", ...TOGGLE_TXT.homework), T("quiz", ...TOGGLE_TXT.quiz), T("creative", ...TOGGLE_TXT.creative),
+      G("speedbump", "Scroll speed bump", "A pause card every 20 minutes of feeds and videos"), G("cooldown", "App cool-down", "15 minutes off after a long game or feed"),
+      O("Fair limits by age, and presets", "Suggested limits, plus road-trip, camp, exam and holiday presets", tools)],
+    ai: [{ shield: 1, t: "Screen Shield auto-close", s: "Reads on-screen text on the phone only and closes explicit, violent, self-harm, hateful or scam pages for 15 seconds" },
+      O("All phone protections", "Every protection, schedules and apps that are never scanned", guardSheet),
+      G("links", "Scam-link warnings", "Fake prizes, free Robux, crypto 'giveaways', look-alike sites"), G("livelock", "Going-live lock", "The Go live button waits until you allow an hour"), G("adbadge", "Ad labels", "A small note when a post is a paid ad"),
+      G("tone", "Unkind-message nudges", "A kind note to your child; you hear only if it keeps happening"), G("radar", "Group-chat radar", "When they're added to a group, never the messages"), G("leak", "Personal-info reminders", "Before typing a phone number or address into another app"),
+      G("darkpatterns", "Game-trick badges", "Timers, loot boxes and streak pressure, labelled calmly"), G("installs", "New-app alerts", "With a link to the store page"),
+      T("lowbattery", ...TOGGLE_TXT.lowbattery), O("Safety alerts", "Triage cards, Screen Shield blocks and where everyone is", () => show("safety"), "Open"),
+      O("Two-way activity log", "Every rule change and lock, visible to the kids it's about", fam("log"), "Open"),
+      O("Digital footprint check", "What strangers can find, and a privacy checklist", tools), O("Grandparents and mentors", "A link to send notes and gift minutes, nothing more", tools)],
+    school: [O("Family mode", "Hold notifications that can wait, for everyone", focusSheet), O("School hours", "Weekdays: only calls, maps, calculator and school apps", guardSheet),
+      G("aihomework", "AI homework coach", "During study time, AI chat apps send kids to Opal's hint-only helper"), G("eyebreak", "20-20-20 eye breaks", "Look 20 feet away for 20 seconds, every 20 minutes"),
+      O("Study helper", "Hints and questions, never the answers", tutorSheet), O("Study together, focus video, check a claim", "Shared silent timers, one video with no feed, and plain-words fact checks", tools)],
+    health: [G("taper", "Bedtime wind-down", "The last 45 minutes: quieter, dimmer and warmer screen, then bed"), G("dmcurfew", "Night message curfew", "After bedtime chats and live streams rest; music and books still work"),
+      G("slowfeed", "Slow feed", "Social notifications in 3 digests a day"), G("audio", "Bedside audio mode", "A black screen for stories and music at night"),
+      O("Morning first and offline day", "Checklist or daylight before games; a weekly offline day", guardSheet),
+      G("hearing", "Hearing guard", "Turns down an hour of loud headphones"), G("steps", "Steps bonus", "10 minutes at 8,000 steps, 10 more at 12,000"), G("dock", "Charging dock check", "If the phone isn't charging at bedtime"),
+      G("crash", "Crash check", "After a hard impact: 15 seconds to say I'm OK, then SOS"), G("driving", "Driving mode", "Holds notifications when moving fast"), G("vault", "Lock-screen medical card", "For first responders"),
+      O("Routines", "When this happens, do that: bedtime, arrivals, limits", fam("routines")), O("Moods and check-ins", "How everyone's feeling, and High, Low, Learned", fam("checkin"))],
+    family: [O("Jobs and rewards", "Points for jobs, rewards to spend them on", () => show("kids"), "Open"), O("Bounties", "Real-world jobs for minutes or cash", fam("bounties")), O("Family agreement", "A tech contract everyone signs", fam("contract")),
+      O("Money jars and wishlist", "Spend, Save and Give; wishes with a 3-day cool-off", tools), O("Watch list", "Shows and games to share, approved together", fam("queue")),
+      O("Calendar", "Plans, clashes and free evenings", fam("calendar")), O("Lists and reminders", "Shopping, packing, to-dos, timed reminders", fam("lists")), O("Album", "Family photos and On this day", fam("album")),
+      O("Medical ID and profiles", "Allergies, medicines, sizes and school details", fam("medical")), O("Challenges", "Daily goals you do together", fam("challenges")), O("Weekly report", "The family's week in one page", fam("report"))]
+  };
+}
+async function viewControls() {
+  if (!meIs("parent")) return viewMe();
+  const open = new Set(JSON.parse(store("opal_ctrl_open") || '["screen"]'));
+  $("#main").innerHTML = `<div class="view">${header("Controls", "Every rule and tool, sorted")}<div id="asks82"></div><div id="wait83"></div>
+    <div class="search9"><span class="ic">${I.search}</span><input class="field" id="cq" placeholder="Search controls: bedtime, shield, jars…" autocomplete="off"></div>
+    <div class="row wrap pills9" id="cpills"><button class="chip on" data-c="">All</button>${CTRL_CATS.map(([k, t]) => `<button class="chip" data-c="${k}">${t}</button>`).join("")}</div><div id="acc9"><div class="card skel" style="height:240px"></div></div></div>`;
+  wireHeader(); paintAsks($("#asks82")); paintWaiting83($("#wait83"));
+  const [gd, st, rules] = await Promise.all([api("/api/opal/guard").catch(() => ({ guard: {} })), api("/api/opal/settings").catch(() => ({ settings: {} })), api("/api/rules").catch(() => ({ limits: {} }))]);
+  if (S.view !== "controls" || !$("#acc9")) return;
+  const items = ctrlItems(rules), g = gd.guard || {}, sets = st.settings || {};
+  let cat = "", q = "";
+  const row = (it, i, c) => {
+    const ctl = it.shield ? `<div class="seg sm9" data-sh>${[["off", "Off"], ["strict", "Strict"], ["balanced", "Balanced"], ["high", "Teens"]].map(([k, t]) => `<button data-v="${k}" class="${(g.shield || "off") === k ? "on" : ""}">${t}</button>`).join("")}</div>`
+      : it.g ? `<input type="checkbox" data-gk="${it.g}" ${g[it.g] ? "checked" : ""}>` : it.set ? `<input type="checkbox" data-sk="${it.set}" ${sets[it.set] ? "checked" : ""}>` : `<button class="btn sm" data-op="${c}:${i}">${it.btn || "Set up"}</button>`;
+    return `<label class="tg c9 ${it.shield ? "col" : ""}"><div class="grow"><b>${esc(it.t)}</b><div class="muted small">${esc(it.s)}</div></div>${ctl}</label>`;
+  };
+  const paint = () => {
+    const ql = q.toLowerCase();
+    $("#acc9").innerHTML = CTRL_CATS.filter(([k]) => !cat || k === cat).map(([k, t]) => {
+      const list = items[k].map((it, i) => [it, i]).filter(([it]) => !ql || (it.t + " " + it.s + " " + t).toLowerCase().includes(ql));
+      if (!list.length) return "";
+      const isOpen = ql || cat || open.has(k), on = list.filter(([it]) => (it.g && g[it.g]) || (it.set && sets[it.set]) || (it.shield && g.shield && g.shield !== "off")).length;
+      return `<div class="card acc9 ${isOpen ? "open" : ""}" data-k="${k}"><button class="acc9-h"><span class="grow"><b>${t}</b><small>${list.length} controls${on ? ` · ${on} on` : ""}</small></span><span class="chev">${I.chev}</span></button>
+        <div class="acc9-b"><div class="toggles">${list.map(([it, i]) => row(it, i, k)).join("")}</div></div></div>`;
+    }).join("") || `<div class="card empty">Nothing matches "${esc(q)}".</div>`;
+    $$(".acc9-h").forEach(h => h.onclick = () => { const c = h.closest(".acc9"); c.classList.toggle("open"); const k = c.dataset.k; c.classList.contains("open") ? open.add(k) : open.delete(k); store("opal_ctrl_open", JSON.stringify([...open])); });
+    $$("[data-gk]").forEach(x => x.onchange = async () => { const r = await go(() => api("/api/opal/guard", "POST", { [x.dataset.gk]: x.checked }), "Saved"); if (r) g[x.dataset.gk] = x.checked; else x.checked = !x.checked; });
+    $$("[data-sk]").forEach(x => x.onchange = async () => { const r = await go(() => api("/api/opal/settings", "POST", { [x.dataset.sk]: x.checked }), "Saved"); if (r) sets[x.dataset.sk] = x.checked; else x.checked = !x.checked; });
+    $$("[data-sh] button").forEach(b => b.onclick = async e => { e.preventDefault(); if (await go(() => api("/api/opal/guard", "POST", { shield: b.dataset.v }), "Screen Shield: " + b.textContent)) { g.shield = b.dataset.v; $$("[data-sh] button").forEach(x => x.classList.toggle("on", x === b)); } });
+    $$("[data-op]").forEach(b => b.onclick = e => { e.preventDefault(); const [c, i] = b.dataset.op.split(":"); items[c][+i].open(); });
+  };
+  paint();
+  $("#cq").oninput = e => { q = e.target.value.trim(); paint(); };
+  pickRow($("#main"), "#cpills", b => { cat = b.dataset.c; paint(); });
+}
+
+/* ---- Safety: map, safe zones, battery, SOS, triage */
+async function viewSafety() {
+  const par = meIs("parent"), kids = kidsOf();
+  $("#main").innerHTML = `<div class="view">${header("Safety", "Where everyone is, and anything that needs a look")}
+    <div class="bento">
+      <div class="card b-full map9"><div class="map" id="smap"></div><div class="map9-bar"><div class="grow small"><b>${S.members.filter(m => m.location).length} of ${S.members.length}</b> sharing location</div><button class="btn sm" id="fullmap">Full map</button></div></div>
+      <button class="card act9 sos9" id="sos9"><span class="fill"></span><span class="ic">${I.alert}</span><b>Hold for SOS</b><small>2 seconds</small></button>
+      <button class="card act9" id="ok9"><span class="ic">${I.check}</span><b>I'm OK</b><small>Tell the family</small></button>
+      <button class="card act9" id="walk9"><span class="ic">${I.walk}</span><b>${S.me.walk ? "Walking…" : "Safe walk"}</b><small>Walk-me-home timer</small></button>
+      <button class="card act9" id="med9"><span class="ic">${I.cross}</span><b>Medical ID</b><small>Shown with every SOS</small></button>
+      <div class="card b-full"><div class="row between"><b>Safe zones</b><button class="btn sm" id="addpl">Add place</button></div><div class="list" style="margin-top:8px">${S.places.filter(p => !p.pending).map(p => { const here = S.members.filter(m => placeOf(m) === p);
+        return `<div class="item"><span class="t-ic">${esc(p.emoji || "📍")}</span><div class="grow"><b>${esc(p.name)}</b><div class="muted small">${here.length ? here.map(m => esc(first(m.name))).join(", ") + " here now" : "Nobody here right now"} · ${p.radius} m</div></div>${here.length ? `<span class="dot9 live"></span>` : ""}</div>`; }).join("") || `<div class="muted small">No places yet. Add home and school to get arrival alerts.</div>`}</div></div>
+      <div class="card"><b>Battery</b><div class="list" style="margin-top:8px">${S.members.filter(m => (m.battery ?? -1) >= 0).map(m => `<div class="item">${avatar(m)}<div class="grow"><b>${esc(first(m.name))}</b><div class="track9 ${m.battery < 20 ? "over" : ""}"><i style="width:${m.battery}%"></i></div></div><b class="tab">${m.battery}%</b></div>`).join("") || `<div class="muted small">No phones reporting battery yet.</div>`}</div>
+        <div class="tiny muted" style="margin-top:8px" id="lbp">Last ping at 3%: …</div></div>
+      <div class="card"><b>Silent SOS</b><p class="muted small" style="margin:6px 0 0">On Android, add the <b>Silent SOS</b> tile to Quick Settings (swipe down twice, tap the pencil). Two taps send an SOS with the location; the phone makes no sound and shows nothing big.</p>
+        <div class="well small" style="margin-top:10px">For emergencies, always call your local emergency number first.</div></div>
+      ${par ? `<div class="card b-full" id="tri9"><b>Safety triage</b><div id="risk82"></div><div id="inc9"><div class="muted small" style="margin-top:8px">Loading…</div></div></div>` : ""}
+    </div></div>`;
+  wireHeader();
+  setTimeout(() => { S.smap = drawMap("smap", true); }, 30);
+  holdSOS($("#sos9")); $("#ok9").onclick = checkIn; $("#walk9").onclick = walkSheet; $("#med9").onclick = () => show("family", "medical");
+  $("#fullmap").onclick = () => show("map"); $("#addpl").onclick = () => show("map");
+  api("/api/opal/settings").then(s => { const el = $("#lbp"); if (el) el.innerHTML = `Last ping at 3%: <b>${s.settings.lowbattery ? "on" : "off"}</b>. ${s.settings.lowbattery ? "You get a location before a phone dies." : par ? "Turn it on in Controls, AI & Safety." : ""}`; }).catch(() => { });
+  if (par) {
+    paintRisk($("#risk82"));
+    const inc = await api("/api/opal/incidents").catch(() => ({ incidents: [] })), el = $("#inc9"); if (!el) return;
+    const list = (inc.incidents || []).slice(0, 8);
+    el.innerHTML = list.length ? `<label class="lbl">Screen Shield, recent</label><div class="tl9">${list.map(i => { const k = byId(i.member); return `<div class="tl9-r"><time class="tab">${clock(i.at)}</time><span class="tl9-dot b-passive"></span><div class="grow"><b>${esc(i.app)}</b><div class="tiny muted">${esc(i.what)}${k ? " · " + esc(first(k.name)) : ""}${i.mistake ? " · marked as an accidental pop-up" : ""}</div></div></div>`; }).join("")}</div>`
+      : `<div class="well small" style="margin-top:8px">All calm. No Screen Shield blocks or safety flags${kids.length ? " for " + kids.map(k => esc(first(k.name))).join(" or ") : ""} lately.</div>`;
+  }
+}
+
+/* ---- AI Co-Pilot: digest, rule advisor, study buddy, in a slide-up sheet */
+function copilotSheet() {
+  const k = kidSel(), par = meIs("parent");
+  sheet(`<div class="row cp9h"><div class="orb9">${I.spark}</div><div class="grow"><h2>Co-Pilot</h2><div class="muted small">${k ? (par ? "For " + esc(first(k.name)) : "Just for you") : "Your family's assistant"}</div></div></div>
+    <div class="seg" id="cpt" style="margin-top:14px"><button data-t="digest" class="on">Daily digest</button><button data-t="advice">${par ? "Rule advisor" : "Ideas"}</button><button data-t="study">Study buddy</button></div>
+    <div id="cpb" style="min-height:160px;margin-top:14px"></div>
+    <div class="acts"><button class="btn" data-close>Close</button><button class="btn primary" id="cpai">${I.bubble} Ask Opal anything</button></div>`, (sc, close) => {
+    $("#cpai", sc).onclick = () => { close(); show("ai"); };
+    const body = $("#cpb", sc); let act = null;
+    const load = async () => act || (act = k ? await api(`/api/opal/activity?member=${k.id}`).catch(() => null) : null);
+    const tabs = {
+      digest: async () => { body.innerHTML = `<div class="skel-line"></div><div class="skel-line" style="width:70%"></div>`; const d = await load(); if (!d) { body.innerHTML = `<div class="muted small">No activity yet today.</div>`; return; }
+        body.innerHTML = `<ol class="digest">${d.digest.map(x => `<li>${esc(x)}</li>`).join("")}</ol><label class="lbl">Talk about it</label><div class="well">${esc(d.prompt)}</div>`; },
+      advice: async () => { body.innerHTML = `<div class="skel-line"></div>`; const [d, p] = await Promise.all([load(), par ? api("/api/opal/proposals").catch(() => ({ proposals: [] })) : null]);
+        const props = p ? (p.proposals || []).filter(x => x.status === "open") : [];
+        body.innerHTML = `${props.map(x => `<div class="item"><div class="grow"><b>${esc(first((byId(x.member) || {}).name || ""))} proposes ${mins(x.minutes * 60)} a day</b><div class="muted small">${esc(x.text)}</div></div><button class="btn sm" data-goto9="controls">Review</button></div>`).join("")}
+          ${d && d.advice.length ? `<div class="list">${d.advice.map((a, i) => `<div class="item"><div class="grow"><b>${esc(a.title)}</b><div class="muted small">${esc(a.text)}</div></div>${par ? `<button class="btn sm" data-adv="${i}">${a.action === "bonus" ? "Give it" : a.action === "toggle" ? "Turn on" : "Open"}</button>` : ""}</div>`).join("")}</div>` : props.length ? "" : `<div class="well small">Nothing to change today. The current rules look like they're working.</div>`}`;
+        $$("[data-goto9]", body).forEach(b => b.onclick = () => { close(); show(b.dataset.goto9); });
+        $$("[data-adv]", body).forEach(b => b.onclick = async () => { const a = d.advice[+b.dataset.adv];
+          if (a.action === "routines") { close(); return show("family", "routines"); }
+          if (a.action === "limit") { close(); const rules = await api("/api/rules").catch(() => ({ limits: {} })); return limitSheet(k, rules); }
+          if (await go(() => api("/api/opal/advice", "POST", { member: k.id, ...a }), "Done")) b.disabled = true; }); },
+      study: () => { body.innerHTML = `<p class="muted small" style="margin-top:0">${par ? "Kids get hints and questions, never the answers. You can try it too." : "Stuck? Get a hint, not the answer. Earn minutes with a quiz."}</p>
+          <div class="cpgrid"><button class="card act9" data-st="tutor"><span class="ic">${I.bubble}</span><b>Homework hint</b><small>Explain the step</small></button>
+          ${par ? `<button class="card act9" data-st="together"><span class="ic">${I.clock}</span><b>Study together</b><small>Shared silent timer</small></button>` : `<button class="card act9" data-st="quiz"><span class="ic">${I.check}</span><b>Quiz me</b><small>+15 min for 3 right</small></button><button class="card act9" data-st="refl"><span class="ic">${I.listi}</span><b>What I learned</b><small>+10 min once a day</small></button>`}
+          <button class="card act9" data-st="break"><span class="ic">${I.walk}</span><b>Break idea</b><small>Something offline</small></button></div>`;
+        $$("[data-st]", body).forEach(b => b.onclick = async () => { const s = b.dataset.st; close();
+          if (s === "tutor") tutorSheet(); else if (s === "quiz") quizSheet(() => { }); else if (s === "refl") reflectSheet(); else if (s === "together") show("family", "tools");
+          else { const r = await go(() => api("/api/opal/break")); if (r) sheet(`<h2>Break idea</h2><p style="font-size:17px;line-height:1.5">${esc(r.idea)}</p><div class="acts"><button class="btn primary" data-close>Done</button></div>`); } }); }
+    };
+    pickRow(sc, "#cpt", b => tabs[b.dataset.t]());
+    tabs[par || !k ? "digest" : "study"](); if (!par && k) $$("#cpt button", sc).forEach(x => x.classList.toggle("on", x.dataset.t === "study"));
+  });
+  sheetClass9();
+}
+function sheetClass9() { const s = $$(".sheet").pop(); if (s) s.classList.add("cp9"); }
 
 async function start() {
   if (!S.token) return welcome(new URLSearchParams(location.search).get("join") ? "join" : "start");
