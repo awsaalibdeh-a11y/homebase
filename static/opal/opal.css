@@ -1164,3 +1164,9 @@ html.android .top9 { padding-top: 10px; }
 }
 
 .toast { bottom: calc(104px + env(safe-area-inset-bottom)) !important; }
+
+/* 9.0.1 fixes */
+.ic svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.item.risk > .ic { color: var(--warn); width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--sunk); box-shadow: var(--in-sm); flex: none; }
+.bars i.over, .dk .bars i.over { background: var(--warn) !important; }
+.chip.on { box-shadow: var(--in-sm) !important; }

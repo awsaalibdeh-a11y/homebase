@@ -16,7 +16,12 @@ function androidSave(t) { try { if (inAndroid) window.OpalAndroid.saveToken(t ||
 if (!S.token && inAndroid) { try { S.token = window.OpalAndroid.token() || ""; if (S.token) store("hb_token", S.token); } catch (e) { } }
 if (inAndroid) document.documentElement.classList.add("android");
 /* your colours: accent and layout size */
-const ACCENTS = { forest: ["#1e6b4c", "Forest"], clay: ["#b4532f", "Clay"], teal: ["#1f6f78", "Teal"], rose: ["#a3405f", "Rose"], ink: ["#1b1a17", "Ink"] };
+const ACCENTS = { cobalt: ["#2563EB", "Cobalt"], forest: ["#059669", "Emerald"], clay: ["#D97706", "Amber"], teal: ["#0D9488", "Teal"], rose: ["#E11D48", "Rose"], ink: ["#334155", "Slate"] };
+function applyTheme() {
+  const t = store("opal_look"), dark = t === "night" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  if (dark) document.documentElement.dataset.look = "night"; else delete document.documentElement.dataset.look;
+}
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); } catch (e) { }
 function applyLook() {
   const a = ACCENTS[store("opal_accent")], r = document.documentElement;
   if (a) { r.style.setProperty("--accent", a[0]); r.style.setProperty("--accent-soft", a[0] + "1a"); } else { r.style.removeProperty("--accent"); r.style.removeProperty("--accent-soft"); }
@@ -437,14 +442,15 @@ function drawMap(id, mini) {
   const map = L.map(el, { zoomControl: !mini, attributionControl: !mini, dragging: !mini || !matchMedia("(pointer:coarse)").matches, scrollWheelZoom: !mini });
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
   const pts = [];
-  for (const p of S.places) { if (p.pending) continue; L.circle([p.lat, p.lng], { radius: p.radius, color: "#8a6fd0", weight: 1.5, fillOpacity: .12 }).addTo(map).bindTooltip(`${p.emoji} ${p.name}`); pts.push([p.lat, p.lng]); }
+  for (const p of S.places) { if (p.pending) continue; L.circle([p.lat, p.lng], { radius: p.radius, color: "#10B981", weight: 1.5, fillOpacity: .12 }).addTo(map).bindTooltip(`${p.emoji} ${p.name}`); pts.push([p.lat, p.lng]); }
   for (const m of S.members) {
     if (!m.location) continue;
     const icon = L.divIcon({ className: "", iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="pin ${m.sos ? "sos" : ""}">${m.avatar ? `<img data-src="${esc(m.avatar)}">` : esc(m.emoji)}</div>` });
     L.marker([m.location.lat, m.location.lng], { icon }).addTo(map).on("click", () => personSheet(m));
     pts.push([m.location.lat, m.location.lng]);
   }
-  if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 }); else map.setView([25, 20], 2);
+  if (S.mapKeep && !mini) { map.setView(S.mapKeep.c, S.mapKeep.z); S.mapKeep = null; }
+  else if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 }); else map.setView([25, 20], 2);
   setTimeout(() => { map.invalidateSize(); hydrate(el); }, 60);
   return map;
 }
@@ -862,11 +868,11 @@ function viewAI() {
 
 /* ---------------------------------------------------------------- Settings */
 async function viewSettings() {
-  const me = S.me, look = document.documentElement.dataset.look || "opal";
+  const me = S.me, look = store("opal_look") || "opal";
   $("#main").innerHTML = `<div class="view" style="max-width:720px">${header("Settings", "")}
     <div class="card dk row">${avatar(me, "lg")}<div class="grow"><h2>${esc(me.name)}</h2><div class="muted small">${me.role === "parent" ? "Parent" : "Child"} in ${esc(S.fam.name)}</div></div><label class="btn sm" style="cursor:pointer">Photo<input type="file" accept="image/*" id="pfp" hidden></label><button class="btn sm" id="ename">Edit</button></div>
-    <div class="sec-h"><h2>Look</h2></div><div class="card"><div class="seg" id="th"><button data-t="opal" class="${look === "opal" ? "on" : ""}">Paper</button><button data-t="night" class="${look === "night" ? "on" : ""}">Night</button></div>
-      <label class="lbl">Accent colour</label><div class="row wrap swatches">${Object.entries(ACCENTS).map(([k, [c, n]]) => `<button class="sw ${(store("opal_accent") || "forest") === k ? "on" : ""}" data-acc="${k}" style="--c:${c}" title="${n}" aria-label="${n}"></button>`).join("")}<button class="btn sm" data-acc="">Default</button></div>
+    <div class="sec-h"><h2>Look</h2></div><div class="card"><div class="seg" id="th"><button data-t="opal" class="${look === "opal" ? "on" : ""}">Light</button><button data-t="night" class="${look === "night" ? "on" : ""}">Dark</button><button data-t="auto" class="${look === "auto" ? "on" : ""}">Auto</button></div>
+      <label class="lbl">Accent colour</label><div class="row wrap swatches">${Object.entries(ACCENTS).map(([k, [c, n]]) => `<button class="sw ${(store("opal_accent") || "cobalt") === k ? "on" : ""}" data-acc="${k}" style="--c:${c}" title="${n}" aria-label="${n}"></button>`).join("")}<button class="btn sm" data-acc="">Default</button></div>
       <label class="lbl">Layout</label><div class="seg" id="dens"><button data-d="compact" class="${(store("opal_density") || "compact") === "compact" ? "on" : ""}">Compact</button><button data-d="comfy" class="${store("opal_density") === "comfy" ? "on" : ""}">Comfy</button></div></div>
     ${inAndroid ? `<div class="sec-h"><h2>This phone</h2></div><div class="card"><div class="list"><button class="item" id="aperm"><div class="t-ic">📱</div><div class="grow"><div class="t1">Phone permissions</div><div class="t2">Location in the background, notifications, battery, screen time</div></div></button><button class="item" id="ascreen"><div class="t-ic">${I.screen}</div><div class="grow"><div class="t1">Screen time on this phone</div><div class="t2">What counts, what's paused, and today's apps</div></div></button></div></div>` : ""}
     <div class="sec-h"><h2>Location</h2></div><div class="card"><div class="row between"><div><h3>Share my location</h3><div class="muted small">${me.share === "on" ? "Your family can see where you are." : me.share === "paused" ? "Paused for now." : "Off: your family can't see you on the map."}</div></div><button class="toggle ${me.share === "on" ? "on" : ""}" id="shr"></button></div>
@@ -879,7 +885,7 @@ async function viewSettings() {
     <div class="sec-h"><h2>Privacy</h2></div><div class="card"><div class="list"><button class="item" id="privb">${I.lock}<div class="grow"><div class="t1">How Opal keeps your family's data private</div><div class="t2">No ads, nothing sold, no card details, location kept 7 days</div></div></button></div></div>
     <div class="acts" style="margin-top:26px"><button class="btn danger" id="out">Sign out</button><button class="btn danger" id="leavef">Leave the family and delete my data</button></div><p class="tiny faint" style="text-align:center;margin-top:18px">Opal ${(VERSION / 10).toFixed(1)} · made by Awsaa · <button class="tiny accent" id="chkup" style="font-weight:800">Check for updates</button></p></div>`;
   wireHeader();
-  $$("#th button").forEach(b => b.onclick = () => { if (b.dataset.t === "night") document.documentElement.dataset.look = "night"; else delete document.documentElement.dataset.look; store("opal_look", b.dataset.t); viewSettings(); });
+  $$("#th button").forEach(b => b.onclick = () => { store("opal_look", b.dataset.t); applyTheme(); viewSettings(); });
   $$("[data-acc]").forEach(b => b.onclick = () => { store("opal_accent", b.dataset.acc || null); applyLook(); viewSettings(); });
   $$("#dens button").forEach(b => b.onclick = () => { store("opal_density", b.dataset.d); applyLook(); viewSettings(); });
   if (inAndroid) { $("#aperm").onclick = () => window.OpalAndroid.openPhoneSettings(); $("#ascreen").onclick = () => window.OpalAndroid.openScreenTime(); $$('a[href="/download"]').forEach(a => a.remove()); const pb = $("#pushb"); if (pb) { const cd = pb.closest(".card"); if (cd.previousElementSibling) cd.previousElementSibling.remove(); cd.remove(); } }
@@ -928,6 +934,15 @@ async function refresh() {
   S.fam = d.family; S.members = d.members; S.places = d.places || []; S.me = S.members.find(m => m.id === d.me);
   return d;
 }
+function softShow(v) {
+  const m = $("#main"), a = document.activeElement;
+  if (m && a && m.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;      // they're typing: don't pull the page away
+  if (v === "map" && S.map) S.mapKeep = { c: S.map.getCenter(), z: S.map.getZoom() };
+  const y = m ? m.scrollTop : 0;
+  show(v);
+  const back = () => { const mm = $("#main"); if (mm && S.view === v) { mm.style.scrollBehavior = "auto"; mm.scrollTop = y; mm.style.scrollBehavior = ""; } };
+  back(); setTimeout(back, 350); setTimeout(back, 1200);
+}
 const REDRAW = { walk: ["home", "map"], walk_done: ["home", "map"], challenge: ["family"], location: ["home", "map", "safety"], member: ["home", "kids", "me", "map", "safety", "controls"], place: ["home", "map", "safety"], status: ["home"], chores: ["kids", "me", "controls"], ask: ["kids", "controls"], bounty: ["family"], contract: ["family"], hll: ["family"], queue: ["family"], routine: ["family"], list: ["home", "family"] };
 async function loop() {
   while (S.running) {
@@ -953,12 +968,12 @@ async function loop() {
         for (const v of REDRAW[e.type] || []) views.add(v);
         if (REDRAW[e.type]) need = true;
       }
-      if (need) { await refresh(); checkSOS(); if (views.has(S.view) && !document.querySelector(".scrim")) show(S.view); }
+      if (need) { await refresh(); checkSOS(); if (views.has(S.view) && !document.querySelector(".scrim")) softShow(S.view); }
     } catch (e) { await new Promise(r => setTimeout(r, 8000)); }
   }
 }
-["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => addEventListener(ev, () => { const was = Date.now() - S.lastInput > 30 * 60e3; S.lastInput = Date.now(); if (was && S.running) refresh().then(() => show(S.view)); }, { passive: true }));
-document.addEventListener("visibilitychange", () => { if (document.hidden && S.pendingUpdate) applyUpdate(); if (!document.hidden && S.running) checkUpdate(); if (!document.hidden && S.running) refresh().then(() => { checkSOS(); if (!document.querySelector(".scrim")) show(S.view); }).catch(() => { }); });
+["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => addEventListener(ev, () => { const was = Date.now() - S.lastInput > 30 * 60e3; S.lastInput = Date.now(); if (was && S.running) refresh().then(() => softShow(S.view)); }, { passive: true }));
+document.addEventListener("visibilitychange", () => { if (document.hidden && S.pendingUpdate) applyUpdate(); if (!document.hidden && S.running) checkUpdate(); if (!document.hidden && S.running) refresh().then(() => { checkSOS(); if (!document.querySelector(".scrim")) softShow(S.view); }).catch(() => { }); });
 
 /* ---------------------------------------------------------------- updates: the installed app updates itself, it is never reinstalled */
 const installedApp = () => inAndroid || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches || navigator.standalone === true;
@@ -1013,7 +1028,7 @@ function palette() {
     ["✨", "Ask Opal", () => show("ai")], ["⚙️", "Settings", () => show("settings")], ...SUBS.map(([k, t]) => ["·", t, () => show("family", k)])];
   const acts = [["✅", "Check in: I'm OK", checkIn], ["🚶", "Start a safe walk", walkSheet], ["💭", "Set my status", statusSheet], ["🏁", "New family challenge", () => { show("family", "challenges"); setTimeout(() => challengeSheet(), 250); }],
     ["⏸", "Start family time", focusSheet], ...(meIs("child") ? [["⏱", "Ask for more time", () => askTimeSheet()], ["📝", "Study quiz", () => quizSheet()]] : []), ["⏰", "New reminder", () => show("family", "reminders")], ["🖼️", "Play the album slideshow", async () => { const d = await api("/api/album").catch(() => ({ photos: [] })); (d.photos || []).length ? slideshow(d.photos) : toast("No photos yet"); }],
-    ["🌙", "Switch light / night", () => { const n = document.documentElement.dataset.look === "night"; if (n) delete document.documentElement.dataset.look; else document.documentElement.dataset.look = "night"; store("opal_look", n ? "opal" : "night"); }]];
+    ["🌙", "Switch light / dark", () => { store("opal_look", document.documentElement.dataset.look === "night" ? "opal" : "night"); applyTheme(); }]];
   const el = document.createElement("div"); el.className = "pal scrim";
   el.innerHTML = `<div class="card pal-box"><div class="pal-in">${I.search}<input id="palq" placeholder="Search people, places, pages, actions…" autocomplete="off"><kbd>Esc</kbd></div><div class="pal-list" id="pall"></div></div>`;
   document.body.append(el);
@@ -2080,7 +2095,7 @@ addEventListener("resize", () => dockPill());
 /* the top bar: child switcher, live sync badge, log + chat + settings */
 function topbar() {
   const par = meIs("parent"), ks = kidsOf(), sel = kidSel();
-  const who = par && ks.length ? ks.map(k => `<button class="kav ${sel && sel.id === k.id ? "on" : ""}" data-kid="${k.id}" title="${esc(first(k.name))}">${avatar(k)}</button>`).join("") : `<button class="kav on" data-me9>${avatar(S.me)}</button>`;
+  const who = par && ks.length ? ks.map(k => `<button class="kav ${sel && sel.id === k.id ? "on" : ""}" data-kid="${k.id}" title="${esc(first(k.name))}" aria-label="Show ${esc(first(k.name))}">${avatar(k)}</button>`).join("") : `<button class="kav on" data-me9 aria-label="My card">${avatar(S.me)}</button>`;
   return `<div class="top9"><div class="who9">${who}</div>
     <button class="sync9" id="sync9" title="Linked devices"><i></i><span>${S.sync9 ? S.sync9 : "Syncing"}</span></button>
     <div class="acts9"><button class="icon-btn" data-srch aria-label="Search">${I.search}</button><button class="icon-btn" data-chat9 aria-label="Chat">${I.chat}</button><button class="icon-btn" data-log9 aria-label="Activity log">${I.listi}</button><button class="icon-btn" id="gear" aria-label="Settings">${I.gear}</button></div></div>`;
@@ -2109,9 +2124,11 @@ async function paintBento(el) {
   if (!el) return;
   const k = kidSel(), par = meIs("parent");
   if (!k) { el.innerHTML = par ? `<div class="card b-full empty">Add a child from Settings to see their day here.</div>` : ""; return; }
-  el.innerHTML = `<div class="card b-full skel" style="height:150px"></div><div class="card skel" style="height:150px"></div><div class="card skel" style="height:150px"></div>`;
-  const [dev, act, bank, rules] = await Promise.all([api(`/api/opal/devices?member=${k.id}`).catch(() => ({ devices: [] })), api(`/api/opal/activity?member=${k.id}`).catch(() => null),
+  const hit = S.bento && S.bento.k === k.id && Date.now() - S.bento.t < 20000;
+  if (!hit) el.innerHTML = (S.bentoHtml && S.bento && S.bento.k === k.id) ? S.bentoHtml : `<div class="card b-full skel" style="height:150px"></div><div class="card skel" style="height:150px"></div><div class="card skel" style="height:150px"></div>`;
+  const [dev, act, bank, rules] = hit ? S.bento.d : await Promise.all([api(`/api/opal/devices?member=${k.id}`).catch(() => ({ devices: [] })), api(`/api/opal/activity?member=${k.id}`).catch(() => null),
     api(`/api/opal/bank?member=${k.id}`).catch(() => null), api("/api/rules").catch(() => ({ limits: {} }))]);
+  if (!hit) S.bento = { k: k.id, t: Date.now(), d: [dev, act, bank, rules] };
   if (!el.isConnected) return;
   const t = act ? act.today : { score: null, total: 0, sums: {} }, sc = t.score, lim = (rules.limits || {})[k.id] || 0, today = Math.max(k.screen && !k.screen.hidden ? k.screen.today : 0, t.total || 0);
   const kids = kidsOf(), allLocked = kids.length && kids.every(x => x.lock), fam = S.focus && S.focus.until > Date.now() / 1000;
@@ -2126,15 +2143,15 @@ async function paintBento(el) {
     ${t.total ? `<div class="card b-full"><div class="row between"><b>Today's mix</b><button class="btn sm" data-goto9="activity">Timeline</button></div><div class="mix" style="margin-top:10px">${seg}</div><div class="mix-key">${Object.keys(BADGE).map(b => `<span><i class="b-${b}"></i>${BADGE[b]} <span class="tab">${mins((t.sums || {})[b] || 0)}</span></span>`).join("")}</div></div>` : ""}
     ${par ? `<div class="card b-full sw9"><label class="tg"><div class="grow"><b>Pause all devices</b><div class="muted small">${allLocked ? "Every child's devices are locked." : "Locks every child's phone and computer for an hour."}</div></div><input type="checkbox" id="pall" ${allLocked ? "checked" : ""}></label>
       <label class="tg"><div class="grow"><b>Family mode</b><div class="muted small">${fam ? "On until " + clock(S.focus.until) + ". Only what matters gets through." : "Holds notifications that can wait, for everyone. SOS always comes through."}</div></div><input type="checkbox" id="fmode" ${fam ? "checked" : ""}></label></div>` : ""}`;
-  hydrate(el);
+  hydrate(el); S.bentoHtml = el.innerHTML;
   const sw = $("#kswap", el); if (sw) sw.onclick = () => { const i = kids.findIndex(x => x.id === k.id); store("opal_kid", String(kids[(i + 1) % kids.length].id)); show(S.view); };
   $$("[data-goto9]", el).forEach(b => b.onclick = () => show(b.dataset.goto9));
   const pa = $("#pall", el); if (pa) pa.onchange = async () => {
     pa.disabled = true;
     for (const x of kids) await (pa.checked ? api("/api/lock", "POST", { member: x.id, minutes: 60, reason: "Paused for a bit from Overview" }) : x.lock ? api(`/api/lock/${x.id}/release`, "POST") : null)?.catch(() => { });
-    toast(pa.checked ? "All devices paused for an hour" : "All devices unlocked"); await refresh(); show(S.view);
+    toast(pa.checked ? "All devices paused for an hour" : "All devices unlocked"); S.bento = null; await refresh(); show(S.view);
   };
-  const fm = $("#fmode", el); if (fm) fm.onchange = async () => { const r = await go(() => api("/api/opal/focus", "POST", { minutes: fm.checked ? 60 : 0 }), fm.checked ? "Family mode on for an hour" : "Family mode off"); if (r) { S.focus = { until: r.until }; focusBar(); } paintBento(el); };
+  const fm = $("#fmode", el); if (fm) fm.onchange = async () => { const r = await go(() => api("/api/opal/focus", "POST", { minutes: fm.checked ? 60 : 0 }), fm.checked ? "Family mode on for an hour" : "Family mode off"); if (r) { S.focus = { until: r.until }; focusBar(); } S.bento = null; paintBento(el); };
 }
 
 /* ---- Activity: one timeline across every screen */
@@ -2223,7 +2240,8 @@ async function viewControls() {
   const [gd, st, rules] = await Promise.all([api("/api/opal/guard").catch(() => ({ guard: {} })), api("/api/opal/settings").catch(() => ({ settings: {} })), api("/api/rules").catch(() => ({ limits: {} }))]);
   if (S.view !== "controls" || !$("#acc9")) return;
   const items = ctrlItems(rules), g = gd.guard || {}, sets = st.settings || {};
-  let cat = "", q = "";
+  let cat = S.ccat || "", q = S.cq || "";
+  if (q) $("#cq").value = q; if (cat) $$("#cpills button").forEach(b => b.classList.toggle("on", b.dataset.c === cat));
   const row = (it, i, c) => {
     const ctl = it.shield ? `<div class="seg sm9" data-sh>${[["off", "Off"], ["strict", "Strict"], ["balanced", "Balanced"], ["high", "Teens"]].map(([k, t]) => `<button data-v="${k}" class="${(g.shield || "off") === k ? "on" : ""}">${t}</button>`).join("")}</div>`
       : it.g ? `<input type="checkbox" data-gk="${it.g}" ${g[it.g] ? "checked" : ""}>` : it.set ? `<input type="checkbox" data-sk="${it.set}" ${sets[it.set] ? "checked" : ""}>` : `<button class="btn sm" data-op="${c}:${i}">${it.btn || "Set up"}</button>`;
@@ -2245,8 +2263,8 @@ async function viewControls() {
     $$("[data-op]").forEach(b => b.onclick = e => { e.preventDefault(); const [c, i] = b.dataset.op.split(":"); items[c][+i].open(); });
   };
   paint();
-  $("#cq").oninput = e => { q = e.target.value.trim(); paint(); };
-  pickRow($("#main"), "#cpills", b => { cat = b.dataset.c; paint(); });
+  $("#cq").oninput = e => { q = S.cq = e.target.value.trim(); paint(); };
+  pickRow($("#main"), "#cpills", b => { cat = S.ccat = b.dataset.c; paint(); });
 }
 
 /* ---- Safety: map, safe zones, battery, SOS, triage */
@@ -2270,7 +2288,7 @@ async function viewSafety() {
   wireHeader();
   setTimeout(() => { S.smap = drawMap("smap", true); }, 30);
   holdSOS($("#sos9")); $("#ok9").onclick = checkIn; $("#walk9").onclick = walkSheet; $("#med9").onclick = () => show("family", "medical");
-  $("#fullmap").onclick = () => show("map"); $("#addpl").onclick = () => show("map");
+  $("#fullmap").onclick = () => show("map"); $("#addpl").onclick = () => { show("map"); setTimeout(addPlace, 400); };
   api("/api/opal/settings").then(s => { const el = $("#lbp"); if (el) el.innerHTML = `Last ping at 3%: <b>${s.settings.lowbattery ? "on" : "off"}</b>. ${s.settings.lowbattery ? "You get a location before a phone dies." : par ? "Turn it on in Controls, AI & Safety." : ""}`; }).catch(() => { });
   if (par) {
     paintRisk($("#risk82"));
