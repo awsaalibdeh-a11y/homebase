@@ -1170,3 +1170,11 @@ html.android .top9 { padding-top: 10px; }
 .item.risk > .ic { color: var(--warn); width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--sunk); box-shadow: var(--in-sm); flex: none; }
 .bars i.over, .dk .bars i.over { background: var(--warn) !important; }
 .chip.on { box-shadow: var(--in-sm) !important; }
+
+/* 9.0.2: the welcome page scrolls on phones (the form sits below the story) */
+.wgo { display: none; }
+@media (max-width: 960px) {
+  .welcome { display: block !important; height: 100vh !important; height: 100dvh !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch; }
+  .welcome .story { overflow: visible; min-height: 0; }
+  .wgo { display: inline-flex; align-self: flex-start; margin: 4px 0 6px; }
+}

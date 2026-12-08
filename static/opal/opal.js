@@ -182,6 +182,7 @@ function welcome(mode = "start") {
       <h1>Your family,<br><em>calm and close.</em></h1>
       <p class="muted" style="max-width:440px;font-size:16px;margin:0;position:relative;z-index:1">See where everyone is, talk, keep screens in balance and let Opal handle the little things.</p>
       <ol class="feat2"><li><b>See where everyone is</b>Arrivals at home, school and work, and a safe walk home.</li><li><b>One button for help</b>Hold SOS and every screen in the family shows who and where.</li><li><b>Screens in balance</b>Daily limits, locks and pauses on phones and computers.</li><li><b>Plan the week together</b>A shared calendar with repeats, reminders and clash warnings.</li></ol>
+      <button class="btn primary wgo" id="wgo">Get started</button>
       <button class="privlink" id="wpriv">${I.lock}<span>Private by design: no ads, nothing sold, no card details.</span></button></div>
     <div class="formside"><div class="card">
       <div class="seg" style="margin-bottom:6px"><button data-m="start" class="${mode === "start" ? "on" : ""}">New family</button><button data-m="join" class="${mode === "join" ? "on" : ""}">Join</button><button data-m="signin" class="${mode === "signin" ? "on" : ""}">Sign in</button></div>
@@ -196,6 +197,7 @@ function welcome(mode = "start") {
         <button class="btn primary block" style="margin-top:24px">${mode === "start" ? "Make our family" : "Join the family"}</button>
       </form>`}</div></div></div>`;
   $$("[data-m]").forEach(b => b.onclick = () => welcome(b.dataset.m));
+  $("#wgo").onclick = () => $(".formside").scrollIntoView({ behavior: "smooth", block: "start" });
   $("#wpriv").onclick = () => sheet(`<h2>Privacy, said plainly</h2>${privacyHtml()}<div class="acts"><button class="btn primary" data-close>Got it</button></div>`);
   if (mode === "signin") {
     $("#sf").onsubmit = async e => {
