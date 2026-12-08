@@ -197,7 +197,7 @@ function welcome(mode = "start") {
         <button class="btn primary block" style="margin-top:24px">${mode === "start" ? "Make our family" : "Join the family"}</button>
       </form>`}</div></div></div>`;
   $$("[data-m]").forEach(b => b.onclick = () => welcome(b.dataset.m));
-  $("#wgo").onclick = () => $(".formside").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("#wgo").onclick = () => { const w = $(".welcome"), f = $(".formside"), y0 = w.scrollTop; f.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => { if (w.scrollTop === y0) w.scrollTop += f.getBoundingClientRect().top - w.getBoundingClientRect().top; }, 450); };
   $("#wpriv").onclick = () => sheet(`<h2>Privacy, said plainly</h2>${privacyHtml()}<div class="acts"><button class="btn primary" data-close>Got it</button></div>`);
   if (mode === "signin") {
     $("#sf").onsubmit = async e => {
