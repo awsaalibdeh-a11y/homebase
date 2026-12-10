@@ -6,6 +6,7 @@ import os
 import time
 
 from sqlalchemy import (Boolean, Column, Float, Integer, MetaData, String, Table, Text, create_engine, delete, func, insert, select, update)
+from sqlalchemy.exc import DBAPIError
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 url = os.environ.get("DATABASE_URL", f"sqlite:///{os.path.join(BASE, 'homebase.db')}")
@@ -13,7 +14,11 @@ if url.startswith("postgres://"):
     url = url.replace("postgres://", "postgresql://", 1)
 if url.startswith("postgresql://"):                                    # name the driver we install; newer SQLAlchemy defaults to psycopg 3
     url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
-engine = create_engine(url, pool_pre_ping=True, **({} if url.startswith("sqlite") else {"pool_size": 5, "max_overflow": 10}))
+# Postgres: autocommit, no ping before each query, no rollback on release. Every helper below runs ONE statement, so a
+# transaction only added round trips (ping + BEGIN + COMMIT/ROLLBACK = 3 extra trips to the database per query).
+# A connection that died while Neon slept is retried once (see _retry), and connections are recycled before Neon's idle timeout.
+engine = create_engine(url, pool_pre_ping=True) if url.startswith("sqlite") else create_engine(
+    url, isolation_level="AUTOCOMMIT", pool_pre_ping=False, pool_recycle=240, pool_reset_on_return=None, pool_size=5, max_overflow=10)
 meta = MetaData()
 
 families = Table("families", meta,
@@ -240,21 +245,36 @@ for _sql in ("ALTER TABLE members ADD COLUMN rules TEXT DEFAULT ''", "ALTER TABL
         pass
 
 
+def _retry(fn):
+    try:
+        return fn()
+    except DBAPIError as e:
+        if not e.connection_invalidated:
+            raise
+        return fn()                                                    # the pooled connection had gone stale: one fresh try
+
+
 def run(stmt):
-    with engine.begin() as c:
-        r = c.execute(stmt)
-        return r.inserted_primary_key[0] if r.is_insert and r.inserted_primary_key else None
+    def go():
+        with engine.begin() as c:
+            r = c.execute(stmt)
+            return r.inserted_primary_key[0] if r.is_insert and r.inserted_primary_key else None
+    return _retry(go)
 
 
 def one(stmt):
-    with engine.connect() as c:
-        r = c.execute(stmt).mappings().first()
-        return dict(r) if r else None
+    def go():
+        with engine.connect() as c:
+            r = c.execute(stmt).mappings().first()
+            return dict(r) if r else None
+    return _retry(go)
 
 
 def many(stmt):
-    with engine.connect() as c:
-        return [dict(r) for r in c.execute(stmt).mappings().all()]
+    def go():
+        with engine.connect() as c:
+            return [dict(r) for r in c.execute(stmt).mappings().all()]
+    return _retry(go)
 
 
 def hash_token(token):
