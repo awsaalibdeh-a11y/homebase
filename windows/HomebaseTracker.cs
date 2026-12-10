@@ -240,13 +240,24 @@ static class Native
     [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LII p);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
     [DllImport("user32.dll")] public static extern bool LockWorkStation();
+    // Reading a program's path with only "limited query" rights: it never opens the program's memory. (Process.MainModule does,
+    // and anti-tamper in games like Far Cry 5 quits the game when another program reads its memory.)
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
+    [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+    public static string PathOf(int pid)
+    {
+        IntPtr h = OpenProcess(0x1000, false, (uint)pid); if (h == IntPtr.Zero) return null;      // PROCESS_QUERY_LIMITED_INFORMATION
+        try { StringBuilder sb = new StringBuilder(1024); int n = sb.Capacity; return QueryFullProcessImageName(h, 0, sb, ref n) ? sb.ToString() : null; }
+        finally { CloseHandle(h); }
+    }
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     public static double Idle() { LII l = new LII(); l.cb = (uint)Marshal.SizeOf(l); GetLastInputInfo(ref l); return unchecked((uint)Environment.TickCount - l.t) / 1000.0; }
 }
 
 class App : ApplicationContext
 {
-    public const int Build = 31;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
+    public const int Build = 32;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
     const string DefaultServer = "https://opal-production-a971c0d2.up.railway.app";      // Opal moved to Railway (the old Render address still works: same family database)
     const string OldServer = "https://homebase-family.onrender.com";
     const int ActiveSeconds = 150;
@@ -809,6 +820,7 @@ class App : ApplicationContext
     void Say(string title, string text, int seconds, string action, Action onAction)
     {
         if (DateTime.Now < quietUntil && action == null) return;
+        if (action == null && GameInFront()) { Log("held a pop-up while a full-screen game is in front: " + title); return; }     // a window on top can knock a game out of full screen
         try { if (sync != null && sync.IsHandleCreated) sync.BeginInvoke(new Action(delegate { try { Toast.Show(title, text, seconds, action, onAction); } catch (Exception e) { Log("toast: " + e.Message); } })); } catch { }
     }
     int Total() { int t = 0; foreach (var v in apps.Values) { int s; int.TryParse(v[2], out s); t += s; } return t; }
@@ -1007,7 +1019,7 @@ class App : ApplicationContext
         return false;
     }
 
-    static string ProductOf(Process p) { try { var v = p.MainModule.FileVersionInfo; return (v.ProductName ?? "") + " " + (v.FileDescription ?? ""); } catch { return ""; } }
+    static string ProductOf(Process p) { try { string f = Native.PathOf(p.Id); if (f == null) return ""; var v = FileVersionInfo.GetVersionInfo(f); return (v.ProductName ?? "") + " " + (v.FileDescription ?? ""); } catch { return ""; } }     // from the file on disk, not the running program
 
     // grounded apps: close them (or minimise a grounded website) and say why
     void EnforceBlocks()
@@ -1066,7 +1078,7 @@ class App : ApplicationContext
             StringBuilder sb = new StringBuilder(300); Native.GetWindowText(h, sb, 300); title = sb.ToString();
             Native.RECT r; full = Native.GetWindowRect(h, out r) && (r.R - r.L) >= Native.GetSystemMetrics(0) && (r.B - r.T) >= Native.GetSystemMetrics(1);
             Process p = Process.GetProcessById((int)pid); name = p.ProcessName;
-            try { path = p.MainModule.FileName; } catch { }
+            path = Native.PathOf((int)pid);                                      // never p.MainModule: that reads the game's memory
         }
         if (name == "LockApp" || name == "LogonUI" || name == "SearchHost" || name == "explorer") return;
         string[] c = Classify(name, title, path);
@@ -1085,6 +1097,11 @@ class App : ApplicationContext
 
     // returns { key, label, category } for playing/watching, or null (homework, work, everyday apps)
     [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+    bool GameInFront()
+    {
+        if (D3DFullScreen()) return true;
+        try { IntPtr h = Native.GetForegroundWindow(); Native.RECT r; return h != IntPtr.Zero && Native.GetWindowRect(h, out r) && (r.R - r.L) >= Native.GetSystemMetrics(0) && (r.B - r.T) >= Native.GetSystemMetrics(1) && lastFgName != "explorer"; } catch { return false; }
+    }
     static bool D3DFullScreen() { try { int st; return SHQueryUserNotificationState(out st) == 0 && st == 3; } catch { return false; } }    // 3 = a full-screen game is running
 
     static readonly Regex GameSites = new Regex("Poki|CrazyGames|Miniclip|itch\\.io|Friv|Y8 Games|Kongregate|Coolmath ?Games|Krunker|Slither\\.io|Agar\\.io|Roblox|Minecraft|Shell Shockers|1v1\\.LOL|Geoguessr|Chess\\.com|Lichess|Wordle|Kahoot|Gimkit|Blooket|PlayStation|Xbox Cloud|GeForce NOW|Steam|Epic Games|Game", RegexOptions.IgnoreCase);
