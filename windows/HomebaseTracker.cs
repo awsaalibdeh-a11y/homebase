@@ -257,7 +257,7 @@ static class Native
 
 class App : ApplicationContext
 {
-    public const int Build = 32;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
+    public const int Build = 34;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
     const string DefaultServer = "https://opal-production-a971c0d2.up.railway.app";      // Opal moved to Railway (the old Render address still works: same family database)
     const string OldServer = "https://homebase-family.onrender.com";
     const int ActiveSeconds = 150;
@@ -299,6 +299,7 @@ class App : ApplicationContext
     [STAThread]
     static void Main(string[] args)
     {
+        AppDomain.CurrentDomain.AssemblyResolve += App.ResolveEmbedded;           // the Opal window's web engine libraries are packed inside this exe
         try { Native.SetProcessDPIAware(); } catch { }                              // real pixels on scaled screens, so pop-ups land where they should
         ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;           // TLS 1.2
         Application.EnableVisualStyles();
@@ -337,11 +338,12 @@ class App : ApplicationContext
         using (Mutex mx = new Mutex(true, "Local\\HomebaseTracker" + (hbDir == null ? "" : "_" + Math.Abs(hbDir.GetHashCode())), out created))   // tests use their own folder, so they can run beside the real tracker
         {
             if (!created && args.Contains("--ensure")) return;                         // startup / watchdog launch: one is already running, leave it be
+            if (!created && args.Contains("--window") && App.SignalShow()) return;      // the Opal icon: the running copy opens its window
             if (!created)
             {
                 // another copy is running, possibly an OLD version. Launching a new one means "update me": stop the old one and take over.
                 if (hbDir == null)
-                    foreach (Process other in Process.GetProcessesByName("HomebaseTracker"))
+                    foreach (Process other in Process.GetProcesses().Where(q => q.ProcessName == "HomebaseTracker" || Regex.IsMatch(q.ProcessName, @"^Opal-\d{6}")))   // also a copy still running from Downloads
                         if (other.Id != Process.GetCurrentProcess().Id) { try { other.Kill(); other.WaitForExit(4000); } catch { } }
                 try { created = mx.WaitOne(8000); } catch (AbandonedMutexException) { created = true; }
                 if (!created) { if (args.Length == 0) MessageBox.Show("Opal is already running. Look for its icon near the clock.", "Opal"); return; }
@@ -364,9 +366,10 @@ class App : ApplicationContext
         }
         LoadConfig();
         Log("start build " + Build + (args.Length > 0 ? " " + string.Join(" ", args.Where(a => a != "--code")) : ""));
+        if (code == null) code = CodeFromFileName();                           // Opal-<code>.exe from the website: link that person, even on a PC that already has others
+        bool openWindow = args.Contains("--window") || code != null;
         if (profiles.Count == 0)
         {
-            if (code == null) code = CodeFromFileName();
             if (code == null) code = AskForCode();
             if (code == null) Environment.Exit(0);
             string err = Claim(code);
@@ -376,9 +379,11 @@ class App : ApplicationContext
         else if (code != null)
         {
             string err = Claim(code);                                          // running it again with a code adds another person
-            if (err != null) MessageBox.Show(err, "Opal"); else { Install(); }
+            if (err == null) Install();
+            else if (args.Contains("--code")) MessageBox.Show(err, "Opal");
+            else Log("old download opened again (" + err + "): just opening Opal");    // an old Opal-<code>.exe from Downloads: the app opens, no error
         }
-        if (profiles.Count > 0 && !Test && LastShownBuild() < 30) Install();            // b28 re-registers the watchdog task (the old one stored a quoted path that never ran)
+        if (profiles.Count > 0 && !Test && LastShownBuild() < 34) Install();            // b34: the Opal icons open this app's own window instead of Chrome
         sync = new Control(); sync.CreateControl(); IntPtr force = sync.Handle;
         if (profiles.Count > 1) PickPerson(false);                              // two kids, one laptop: ask who is sitting down
         LoadToday(); LoadCustom();
@@ -387,6 +392,32 @@ class App : ApplicationContext
         if (was > 0 && was != Build) { SetShownBuild(Build); Say("✨ Opal updated", "It updated itself, nothing to reinstall. New: full-screen SOS alerts on every screen, and Opal opens in your own browser.", 12, "Open Opal", delegate { OpenApp(); }); }
         else if (was != Build) { SetShownBuild(Build); Say("Opal is on", (cur == null ? "" : cur.Name + ": ") + "counting only playing and watching. Right-click the icon near the clock to see what it counts.", 10, null, null); }
         new Thread(Loop) { IsBackground = true }.Start();
+        ListenForShow();
+        if (openWindow && profiles.Count > 0 && Environment.GetEnvironmentVariable("HB_NO_WINDOW") == null) sync.BeginInvoke(new Action(delegate { ShowWindow(null); }));
+    }
+
+    // ---------- the Opal window: the app itself, in its own window (Microsoft Edge WebView2), signed in as the linked person
+    static string ShowEventName { get { string d = Environment.GetEnvironmentVariable("HB_DIR"); return "Local\\OpalShowWindow" + (d == null ? "" : "_" + Math.Abs(d.GetHashCode())); } }
+    public static bool SignalShow() { try { using (EventWaitHandle e = EventWaitHandle.OpenExisting(ShowEventName)) { e.Set(); return true; } } catch { return false; } }
+    void ListenForShow()
+    {
+        EventWaitHandle ev = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        new Thread(() => { while (!stopping) { if (ev.WaitOne(2000)) { try { sync.BeginInvoke(new Action(delegate { ShowWindow(null); })); } catch { } } } }) { IsBackground = true }.Start();
+    }
+    void ShowWindow(string path)
+    {
+        try { OpalWindow.ShowIt(server, cur == null ? null : cur.Token, path, Dir); }
+        catch (Exception e) { Log("window: " + e.Message); try { Process.Start(server + (path ?? "/app")); } catch { } }      // no web engine at all: the browser still works
+    }
+    public static System.Reflection.Assembly ResolveEmbedded(object sender, ResolveEventArgs e)
+    {
+        string n = new System.Reflection.AssemblyName(e.Name).Name + ".dll";
+        using (Stream st = typeof(App).Assembly.GetManifestResourceStream(n))
+        {
+            if (st == null) return null;
+            byte[] b = new byte[st.Length]; int off = 0; while (off < b.Length) { int r = st.Read(b, off, b.Length - off); if (r <= 0) break; off += r; }
+            return System.Reflection.Assembly.Load(b);
+        }
     }
 
     // ---------- who is using the computer? (honest and visible: the family can see which person was counted)
@@ -420,7 +451,7 @@ class App : ApplicationContext
     }
 
     // Opal itself on this computer: an "Opal" icon on the desktop and in Start that opens the app in its own window (Edge or Chrome app mode).
-    void OpenApp() { try { string b = Browser(); if (b != null) Process.Start(b, "--app=" + server + "/app"); else Process.Start(server + "/app"); } catch { } }
+    void OpenApp() { ShowWindow(null); }
     static readonly string[] ChromePaths = { @"C:\Program Files\Google\Chrome\Application\chrome.exe", @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe", @"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" };
     static readonly string[] BravePaths = { @"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe", @"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe", @"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe" };
     static readonly string[] EdgePaths = { @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Microsoft\Edge\Application\msedge.exe" };
@@ -437,12 +468,11 @@ class App : ApplicationContext
     {
         try
         {
-            string b = Browser(); if (b == null) return;
             Type t = Type.GetTypeFromProgID("WScript.Shell"); dynamic sh = Activator.CreateInstance(t);
             foreach (string dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.Programs) })
             {
                 dynamic l = sh.CreateShortcut(Path.Combine(dir, "Opal.lnk"));
-                l.TargetPath = b; l.Arguments = "--app=" + server + "/app"; l.IconLocation = Installed + ",0"; l.Description = "Opal: your family, calm and close"; l.Save();
+                l.TargetPath = Installed; l.Arguments = "--window"; l.WorkingDirectory = Dir; l.IconLocation = Installed + ",0"; l.Description = "Opal: your family, calm and close"; l.Save();
             }
         }
         catch (Exception e) { Log("shortcuts: " + e.Message); }
@@ -626,7 +656,7 @@ class App : ApplicationContext
         m.Items.Add("Remove from this computer", null, delegate { Remove(true); Quit(); });
         m.Opening += delegate { quiet.Text = DateTime.Now < quietUntil ? "Turn pop-ups back on" : "Pause everyday pop-ups for 1 hour"; grounded.Text = groundedNow.Count == 0 ? "Grounded apps: none" : "Grounded: " + string.Join(", ", groundedNow.ToArray()); who.Text = cur == null ? "Opal is on" : "Counting for " + cur.Name; pts.Text = pointsText; pts.Visible = pointsText != ""; nextp.Text = nextText; nextp.Visible = nextText != ""; today.Text = "Today: " + Duration(Total()) + " playing or watching"; };
         tray = new NotifyIcon { Icon = MellowIcon(), Text = "Opal", Visible = true, ContextMenuStrip = m };
-        tray.DoubleClick += delegate { Say("Opal" + (cur == null ? "" : " - " + cur.Name), nowDoing + "\nToday: " + Duration(Total()) + " playing or watching", 9, "Open Mellow", delegate { Open("/app"); }); };
+        tray.DoubleClick += delegate { ShowWindow(null); };
         tray.BalloonTipClicked += delegate { Open(pendingOpen ?? "/app"); pendingOpen = null; };
     }
     // what the tray menu shows besides screen time: my points to spend and the next family plan (refreshed every few minutes, never blocks the loop)
@@ -718,7 +748,7 @@ class App : ApplicationContext
         try { File.WriteAllLines(CustomFile, CustomPicks.Select(kv => kv.Key + "|" + kv.Value[0] + "|" + kv.Value[1]).ToArray()); } catch { }
         Say("Got it", lastFgName + " will now count as " + (cat == "play" ? "playing" : "watching") + " on this computer.", 8, null, null);
     }
-    void Open(string path) { try { Process.Start(server + path); } catch { } }
+    void Open(string path) { ShowWindow(path); }
 
     // A call ringing on this computer: open the ringing window (unless the Homebase web page is already open, which rings by itself).
     // Answer opens Homebase at #answer=<id>, which picks the call up and connects the audio; Decline hangs up.
@@ -1174,5 +1204,99 @@ class App : ApplicationContext
             return st == 200;
         }
         catch (Exception e) { Log("send: " + e.Message); return false; }
+    }
+}
+
+// The Opal app window. The page is the same Opal as on phones; this window adds nothing a page couldn't do, it just isn't a browser.
+class OpalWindow : Form
+{
+    static OpalWindow inst;
+    readonly Microsoft.Web.WebView2.WinForms.WebView2 web;
+    readonly string server, token, dir;
+    bool ready, quitting;
+    string pending;
+
+    public static void ShowIt(string server, string token, string path, string dir)
+    {
+        if (inst == null || inst.IsDisposed) inst = new OpalWindow(server, token, dir);
+        if (path != null) inst.Go(path);
+        if (!inst.Visible) inst.Show();
+        if (inst.WindowState == FormWindowState.Minimized) inst.WindowState = FormWindowState.Normal;
+        inst.Activate();
+    }
+
+    OpalWindow(string server, string token, string dir)
+    {
+        this.server = server; this.dir = dir;
+        this.token = token != null && Regex.IsMatch(token, "^[A-Za-z0-9_-]{20,100}$") ? token : null;
+        Text = "Opal"; BackColor = Color.FromArgb(236, 239, 244); MinimumSize = new Size(420, 560);
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        StartPosition = FormStartPosition.CenterScreen; Size = new Size(1240, 820);
+        try
+        {
+            string[] b = File.ReadAllText(Path.Combine(dir, "window.txt")).Split(',');
+            Rectangle r = new Rectangle(int.Parse(b[0]), int.Parse(b[1]), int.Parse(b[2]), int.Parse(b[3]));
+            if (Screen.AllScreens.Any(sc => sc.WorkingArea.IntersectsWith(r)) && r.Width >= 420 && r.Height >= 560) { StartPosition = FormStartPosition.Manual; Bounds = r; }
+            if (b.Length > 4 && b[4] == "max") WindowState = FormWindowState.Maximized;
+        }
+        catch { }
+        web = new Microsoft.Web.WebView2.WinForms.WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(236, 239, 244) };
+        Controls.Add(web);
+        Load += delegate { Init(); };
+        FormClosing += (s, e) =>
+        {
+            SaveBounds();
+            if (!quitting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }       // closing the window keeps Opal by the clock
+        };
+        Application.ApplicationExit += delegate { quitting = true; };
+    }
+
+    void SaveBounds()
+    {
+        try { Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; File.WriteAllText(Path.Combine(dir, "window.txt"), r.X + "," + r.Y + "," + r.Width + "," + r.Height + (WindowState == FormWindowState.Maximized ? ",max" : "")); } catch { }
+    }
+
+    public void Go(string path) { if (ready) web.CoreWebView2.Navigate(server + path); else pending = path; }
+
+    async void Init()
+    {
+        try
+        {
+            string ld = Path.Combine(dir, "wv2");
+            Directory.CreateDirectory(ld);
+            string loader = Path.Combine(ld, "WebView2Loader.dll");
+            using (Stream st = typeof(OpalWindow).Assembly.GetManifestResourceStream("WebView2Loader.dll"))
+                if (st != null && (!File.Exists(loader) || new FileInfo(loader).Length != st.Length)) using (FileStream f = File.Create(loader)) st.CopyTo(f);
+            Microsoft.Web.WebView2.Core.CoreWebView2Environment.SetLoaderDllFolderPath(ld);
+            var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, Path.Combine(dir, "web"), null);
+            await web.EnsureCoreWebView2Async(env);
+            var c = web.CoreWebView2;
+            c.Settings.IsStatusBarEnabled = false;
+            c.Settings.AreDevToolsEnabled = Environment.GetEnvironmentVariable("HB_DEBUG") != null;
+            c.Settings.IsZoomControlEnabled = true;
+            c.Settings.UserAgent = c.Settings.UserAgent + " OpalPC/" + App.Build;           // the page knows it's inside the Windows app (no "get the app" card)
+            string origin = new Uri(server).GetLeftPart(UriPartial.Authority);
+            // signed in as the person this PC is linked to, once: if they sign out on purpose, it stays signed out
+            if (token != null)
+                await c.AddScriptToExecuteOnDocumentCreatedAsync("try{if(location.origin==='" + origin + "'&&!localStorage.getItem('hb_token')&&!localStorage.getItem('opal_pc_signed')){localStorage.setItem('hb_token','" + token + "');localStorage.setItem('opal_pc_signed','1')}}catch(e){}");
+            // links to other sites open in the normal browser; Opal stays in this window
+            c.NewWindowRequested += (s, e) => { e.Handled = true; Outside(e.Uri, origin); };
+            c.NavigationStarting += (s, e) => { if (!e.Uri.StartsWith(origin) && !e.Uri.StartsWith("about:") && !e.Uri.StartsWith("data:")) { e.Cancel = true; Outside(e.Uri, origin); } };
+            c.DocumentTitleChanged += delegate { Text = string.IsNullOrEmpty(c.DocumentTitle) ? "Opal" : c.DocumentTitle; };
+            ready = true;
+            c.Navigate(server + (pending ?? "/app")); pending = null;
+        }
+        catch (Exception e)
+        {
+            try { File.AppendAllText(Path.Combine(dir, "tracker.log"), DateTime.Now + " window: " + e.Message + "\r\n"); } catch { }
+            quitting = true; Close();
+            try { Process.Start(server + "/app"); } catch { }        // no WebView2 on this PC: Opal still opens, in the browser
+        }
+    }
+
+    static void Outside(string uri, string origin)
+    {
+        if (string.IsNullOrEmpty(uri)) return;
+        if (uri.StartsWith("http://") || uri.StartsWith("https://") || uri.StartsWith("mailto:") || uri.StartsWith("tel:")) { try { Process.Start(uri); } catch { } }
     }
 }

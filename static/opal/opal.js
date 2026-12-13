@@ -12,6 +12,29 @@ const S = { token: store("hb_token") || "", me: null, fam: null, members: [], pl
 
 /* Opal 8: inside the Android app the page and the phone share one sign-in */
 const inAndroid = /OpalAndroid/.test(navigator.userAgent) && !!window.OpalAndroid;
+// On a Windows PC, Opal is a real app (Opal for Windows): its own window, plus screen time, locks and SOS on that computer.
+// In a browser on Windows, Opal offers the app (Overview card + once after signing up). Inside the app (OpalPC) it never does.
+const inWinApp = /OpalPC\//.test(navigator.userAgent);
+const onWinPC = /Windows NT/.test(navigator.userAgent) && !inAndroid && !inWinApp;
+function hasWinTracker() { const now = Date.now() / 1000; return ((S.me && S.me.devices) || []).some(d => d.kind === "windows" && now - (d.last_seen || 0) < 3 * 86400); }
+function wantWinCard() { return onWinPC && !hasWinTracker() && !(Date.now() - (+store("opal_win_dl") || 0) < 7 * 864e5) && !(Date.now() - (+store("opal_win_later") || 0) < 7 * 864e5); }
+async function getWinTracker() {
+  const r = await go(() => api("/api/devices/code", "POST", {}));
+  if (!r) return;
+  store("opal_win_dl", String(Date.now()));
+  location.href = "/download/windows?c=" + r.code;                       // Opal-<code>.exe: it links itself to this person, nobody types the code
+  sheet(`<h2>The Opal app is downloading</h2>
+    <ol class="winsteps"><li><b>Open the file</b> <span class="muted">Opal-${esc(r.code)}.exe, in Downloads or the bar at the top of the browser.</span></li>
+    <li><b>If Windows says "Windows protected your PC"</b> <span class="muted">click More info, then Run anyway. It's a small program that isn't signed by a big company yet.</span></li>
+    <li><b>That's it</b> <span class="muted">Opal opens in its own window, signed in as ${esc(first(S.me.name))}. The Opal icon is on your desktop and in Start, and it starts with Windows.</span></li></ol>
+    <p class="tiny faint">The link in the file works once, for 15 minutes. If it runs out, tap the button again.</p>
+    <div class="acts"><button class="btn primary" data-close>Done</button></div>`);
+}
+function winOffer() {
+  sheet(`<h2>Get the Opal app for this PC</h2><p class="muted">Opal in a browser can't count screen time, lock this computer or show SOS alerts on it. The Opal app for Windows does all of that in its own window. One download, about a minute.</p>
+    <div class="acts"><button class="btn" data-close id="wlater">Later</button><button class="btn primary" id="wget">Get the app</button></div>`,
+    (sc, close) => { $("#wget", sc).onclick = () => { close(); getWinTracker(); }; $("#wlater", sc).onclick = () => { store("opal_win_later", String(Date.now())); close(); }; });
+}
 function androidSave(t) { try { if (inAndroid) window.OpalAndroid.saveToken(t || ""); } catch (e) { } }
 if (!S.token && inAndroid) { try { S.token = window.OpalAndroid.token() || ""; if (S.token) store("hb_token", S.token); } catch (e) { } }
 if (inAndroid) document.documentElement.classList.add("android");
@@ -213,7 +236,7 @@ function welcome(mode = "start") {
   $("#wf").onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     const d = await go(() => mode === "start" ? api("/api/family", "POST", { family: f.get("family"), name: f.get("name"), emoji }) : api("/api/join", "POST", { code: String(f.get("code")).trim().toUpperCase(), name: f.get("name"), emoji }));
-    if (d && d.token) { S.token = d.token; store("hb_token", d.token); androidSave(d.token); if (mode === "start") store("opal_gate", "1"); history.replaceState(null, "", location.pathname); start(); }
+    if (d && d.token) { S.token = d.token; store("hb_token", d.token); androidSave(d.token); if (mode === "start") store("opal_gate", "1"); if (onWinPC) store("opal_win_offer", "1"); history.replaceState(null, "", location.pathname); start(); }
   };
 }
 function signOut() { androidSave(""); store("hb_token", null); store("opal_gate", null); S.token = ""; S.running = false; location.reload(); }
@@ -308,7 +331,7 @@ function briefLines(chores, plans, rems) {
 async function viewHome() {
   const me = S.me, kids = S.members.filter(m => m.role === "child");
   $("#main").innerHTML = `<div class="view">
-    ${topbar()}<div class="bento" id="bento9"></div>
+    ${topbar()}${wantWinCard() ? `<div class="card wincard" id="wincard"><div class="grow"><h3>Get the Opal app for Windows</h3><div class="muted small">A real app in its own window, with screen time, locks and SOS alerts on this computer. One download, about a minute.</div></div><div class="row"><button class="btn sm" id="wcno">Not now</button><button class="btn sm primary" id="wcget">Download</button></div></div>` : ""}<div class="bento" id="bento9"></div>
     <div class="card dk hero"><div style="position:relative;z-index:1"><h1>${greet()}, ${esc(first(me.name))}</h1>
         <div class="meta"><span>${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</span><span id="wxchip" class="hidden"></span>${me.status ? `<span>${esc(me.status.emoji || "")} ${esc(me.status.text || "")}</span>` : ""}</div>
         <div class="brief" id="brief"><div>Getting your day ready…</div></div></div>
@@ -330,6 +353,8 @@ async function viewHome() {
   const omw = $("#omw"); if (omw) omw.onclick = onMyWay; const pku = $("#pku"); if (pku) pku.onclick = pickMeUp;
   paintQuestion();
   const inv = $("#invh"); if (inv) inv.onclick = () => show("settings");
+  if ($("#wcget")) { $("#wcget").onclick = () => { $("#wincard").remove(); getWinTracker(); }; $("#wcno").onclick = () => { store("opal_win_later", String(Date.now())); $("#wincard").remove(); }; }
+  if (store("opal_win_offer")) { store("opal_win_offer", null); if (onWinPC && !hasWinTracker()) setTimeout(winOffer, 600); }
   $$("[data-goto]").forEach(b => b.onclick = () => show(b.dataset.goto));
   setTimeout(() => { S.mini = drawMap("mini", true); }, 30);
   const now0 = Date.now() / 1000;
@@ -901,7 +926,7 @@ async function viewSettings() {
   $("#legion").onclick = () => window.HUB && window.HUB.open ? window.HUB.open() : toast("Not available right now");
   paintSignin();
   $("#chkup").onclick = () => checkUpdate(true);
-  if ($("#dlwin")) $("#dlwin").onclick = async e => { e.preventDefault(); const r = await go(() => api("/api/devices/code", "POST", {})); location.href = "/download/windows" + (r ? "?c=" + r.code : ""); };
+  if ($("#dlwin")) $("#dlwin").onclick = e => { e.preventDefault(); getWinTracker(); };
   $("#privb").onclick = () => show("privacy");
   $("#leavef").onclick = async () => { if (await ask("Leave the family?", "This deletes you, your location history, your profile and your Medical ID from Opal. It can't be undone. If you're the last parent, the whole family is deleted.", "Leave and delete")) { if (await go(() => api("/api/me", "DELETE"), "You've left the family")) signOut(); } };
   $("#out").onclick = async () => { if (await ask("Sign out?", "You can join again with an invite code.", "Sign out")) signOut(); };

@@ -1178,3 +1178,10 @@ html.android .top9 { padding-top: 10px; }
   .welcome .story { overflow: visible; min-height: 0; }
   .wgo { display: inline-flex; align-self: flex-start; margin: 4px 0 6px; }
 }
+
+/* 9.1: Opal for Windows offer */
+.wincard { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.wincard h3 { margin: 0 0 4px; }
+@media (max-width: 600px) { .wincard { flex-direction: column; align-items: stretch; } .wincard .row { justify-content: flex-end; } }
+.winsteps { margin: 10px 0 12px; padding-left: 20px; display: grid; gap: 10px; }
+.winsteps li b { display: block; }

@@ -246,7 +246,7 @@ def member_view(m, viewer=None):
             day = time.strftime("%Y-%m-%d", time.gmtime(time.time() - (m["tz_offset"] or 0) * 60))
             rows = db.many(select(db.screentime).where(db.screentime.c.member_id == m["id"], db.screentime.c.day == day).order_by(db.screentime.c.sec.desc()))
             out["screen"] = {"hidden": False, "today": sum(r["sec"] for r in rows), "top": (rows[0]["label"] or rows[0]["pkg"]) if rows else ""}
-    if m["role"] == "child" and viewer and (viewer["id"] == m["id"] or viewer["role"] == "parent"):          # a linked computer that goes quiet is visible to the family
+    if viewer and (viewer["id"] == m["id"] or (m["role"] == "child" and viewer["role"] == "parent")):      # a linked computer that goes quiet is visible to the family; you always see your own
         out["devices"] = [{"id": d["id"], "name": d["name"], "kind": d["kind"], "last_seen": d["last_seen"], "status": d["status"] or "", "version": d["version"] or ""}
                           for d in db.many(select(db.devices).where(db.devices.c.member_id == m["id"]).order_by(db.devices.c.id)) if d["kind"] != "signin"]
     return out
@@ -703,6 +703,8 @@ def device_claim():
     db.run(delete(db.pair_codes).where(db.pair_codes.c.code == code))
     m = db.one(select(db.members).where(db.members.c.id == row["member_id"]))
     token = secrets.token_urlsafe(32)
+    dname, dkind = clean(b.get("name"), 60) or "Computer", clean(b.get("kind"), 12) or "windows"
+    db.run(delete(db.devices).where(db.devices.c.member_id == m["id"], db.devices.c.name == dname, db.devices.c.kind == dkind))   # the same computer linking again replaces itself
     db.run(insert(db.devices).values(member_id=m["id"], token_hash=db.hash_token(token), name=clean(b.get("name"), 60) or "Computer",
                                      kind=clean(b.get("kind"), 12) or "windows", created=time.time(), last_seen=time.time()))
     say(m["family_id"], m["id"], f"{m['name']} linked a {clean(b.get('kind'), 12) or 'windows'} device: {clean(b.get('name'), 60) or 'Computer'}")     # nothing is silent
