@@ -583,7 +583,7 @@ async function viewKids() {
   const [rules, chores, rewards] = await Promise.all([api("/api/rules").catch(() => ({ limits: {}, text: "" })), api("/api/chores").catch(() => ({ chores: [], points: {} })), api("/api/rewards").catch(() => ({ rewards: [], requests: [], balance: {} }))]);
   const weeks = await Promise.all(kids.map(k => k.screen && k.screen.hidden ? null : api(`/api/screentime?member=${k.id}&days=7`).catch(() => null)));
   $("#kidl").innerHTML = kids.map((k, i) => {
-    const lim = (rules.limits || {})[k.id] || 0, today = k.screen && !k.screen.hidden ? k.screen.today : 0, pct = lim ? Math.min(100, today / (lim * 60) * 100) : Math.min(100, today / 7200 * 100);
+    const lim = (rules.limits || {})[k.id] || 0, today = k.screen && !k.screen.hidden ? (k.screen.fun ?? k.screen.today) : 0, pct = lim ? Math.min(100, today / (lim * 60) * 100) : Math.min(100, today / 7200 * 100);
     const w = weeks[i], days = [];
     for (let d = 6; d >= 0; d--) { const key = new Date(Date.now() - d * 864e5).toISOString().slice(0, 10), row = w && w.days.find(x => x.day === key); days.push({ key, sec: row ? row.total : 0 }); }
     const top = Math.max(1, ...days.map(d => d.sec), lim * 60);
@@ -714,11 +714,11 @@ async function viewMe() {
   const me = S.me;
   $("#main").innerHTML = `<div class="view">${header("Me", "Your time, jobs and rewards")}<div class="card empty">Loading…</div></div>`; wireHeader();
   const [chores, rewards, rules, st] = await Promise.all([api("/api/chores").catch(() => ({ chores: [] })), api("/api/rewards").catch(() => ({ rewards: [] })), api("/api/rules").catch(() => ({})), api("/api/screentime?days=7").catch(() => null)]);
-  const lim = (rules.limits || {})[me.id] || 0, today = me.screen ? me.screen.today : 0;
+  const lim = (rules.limits || {})[me.id] || 0, today = me.screen ? (me.screen.fun ?? me.screen.today) : 0;
   $("#main").innerHTML = `<div class="view">${header("Me", "Your time, jobs and rewards")}
     ${me.lock ? `<div class="card" style="margin-bottom:18px"><div class="row"><div class="t-ic" style="font-size:28px">🔒</div><div class="grow"><h2>Locked until ${clock(me.lock.until)}</h2><div class="muted small">${esc(me.lock.reason || "A parent locked your devices for a bit.")}</div></div><button class="btn" id="askun">Ask to unlock</button></div></div>` : ""}
     <div class="card kid"><div class="ring" style="--p:${lim ? Math.min(100, today / (lim * 60) * 100) : 0}"><span>${mins(today)}<small>${lim ? "of " + mins(lim * 60) : "today"}</small></span></div>
-      <div><h2>Screen time</h2><div class="muted small">Only playing and watching count. Schoolwork never does.${me.screen && me.screen.top ? " Most today: " + esc(me.screen.top) : ""}</div>
+      <div><h2>Screen time</h2><div class="muted small">Games, videos and social count towards your limit. Work and school never do.${me.screen && me.screen.top ? " Most today: " + esc(me.screen.top) : ""}</div>${me.screen && me.screen.today > today ? `<div class="small" style="margin-top:6px">All screen time today: <b>${mins(me.screen.today)}</b>${me.screen.work ? ` · work and school ${mins(me.screen.work)}` : ""}</div>` : ""}
         <div class="row wrap" style="margin-top:12px">${st && st.days && st.days[0] ? st.days[0].apps.slice(0, 5).map(a => `<span class="chip">${esc(a.label)} · ${mins(a.sec)}</span>`).join("") : '<span class="muted small">Nothing counted today.</span>'}</div></div></div>
     ${meIs("child") ? `<div class="sec-h"><h2>Time bank</h2><button id="mylog">Activity log</button></div><div class="card" id="bank82"></div>` : ""}
     <div class="sec-h"><h2>My jobs</h2><span class="pts">${(rewards.mine && rewards.mine.balance) || (chores.points || {})[me.id] || 0} pts</span></div><div class="list" id="jobs"></div>
@@ -1246,7 +1246,7 @@ async function paintKidHome() {
   const el = $("#kidhome"); if (!el) return;
   const pts = (rewards.mine && rewards.mine.balance) || (rewards.balance || {})[me.id] || (chores.points || {})[me.id] || 0;
   const jobs = (chores.chores || []).filter(c => c.status === "open" && (!c.to || c.to === me.id));
-  const lim = (rules.limits || {})[me.id] || 0, today = me.screen ? me.screen.today : 0, pct = lim ? Math.min(100, today / (lim * 60) * 100) : 0;
+  const lim = (rules.limits || {})[me.id] || 0, today = me.screen ? (me.screen.fun ?? me.screen.today) : 0, pct = lim ? Math.min(100, today / (lim * 60) * 100) : 0;
   const c = (ch.challenges || []).find(x => x.active), doneToday = c && (c.checks[me.id] || []).includes(c.today);
   const next = (rewards.rewards || []).filter(r => r.cost > pts).sort((a, b) => a.cost - b.cost)[0];
   el.innerHTML = `<div class="kh"><div class="kh-pts"><b>${pts}</b><small>points</small>${next ? `<div class="kh-next">${next.cost - pts} more for ${esc(next.emoji || "🎁")} ${esc(next.title)}</div>` : ""}</div>
@@ -2157,7 +2157,7 @@ async function paintBento(el) {
     api(`/api/opal/bank?member=${k.id}`).catch(() => null), api("/api/rules").catch(() => ({ limits: {} }))]);
   if (!hit) S.bento = { k: k.id, t: Date.now(), d: [dev, act, bank, rules] };
   if (!el.isConnected) return;
-  const t = act ? act.today : { score: null, total: 0, sums: {} }, sc = t.score, lim = (rules.limits || {})[k.id] || 0, today = Math.max(k.screen && !k.screen.hidden ? k.screen.today : 0, t.total || 0);
+  const t = act ? act.today : { score: null, total: 0, sums: {} }, sc = t.score, lim = (rules.limits || {})[k.id] || 0, today = Math.max(k.screen && !k.screen.hidden ? k.screen.today : 0, t.total || 0), fun9 = k.screen && !k.screen.hidden && k.screen.fun != null ? k.screen.fun : today;
   const kids = kidsOf(), allLocked = kids.length && kids.every(x => x.lock), fam = S.focus && S.focus.until > Date.now() / 1000;
   const tot = Math.max(1, t.total), seg = ["productive", "creative", "social", "passive"].map(b => (t.sums || {})[b] ? `<i class="b-${b}" style="width:${t.sums[b] / tot * 100}%"></i>` : "").join("");
   el.innerHTML = `
@@ -2165,7 +2165,7 @@ async function paintBento(el) {
       <div class="devs9">${devDots(dev.devices || [])}</div></div>
     <div class="card stat9"><div class="ring ${sc === null ? "" : sc >= 50 ? "good" : "warn"}" style="--p:${sc || 0}"><span class="tab">${sc === null ? "–" : sc}<small>of 100</small></span></div><div class="st-l">Usefulness today</div></div>
     <div class="card stat9"><div class="big9 tab">${bank ? bank.balance : 0}<small>min</small></div><div class="track9"><i style="width:${Math.min(100, (bank ? bank.balance : 0) / 120 * 100)}%"></i></div><div class="st-l">Screen Bank</div></div>
-    <div class="card stat9"><div class="big9 tab">${mins(today)}</div><div class="track9 ${lim && today >= lim * 60 ? "over" : ""}"><i style="width:${lim ? Math.min(100, today / (lim * 60) * 100) : Math.min(100, today / 7200 * 100)}%"></i></div><div class="st-l">${lim ? "of " + mins(lim * 60) + " today" : "Screen time today"}</div></div>
+    <div class="card stat9"><div class="big9 tab">${mins(today)}</div><div class="track9 ${lim && fun9 >= lim * 60 ? "over" : ""}"><i style="width:${lim ? Math.min(100, fun9 / (lim * 60) * 100) : Math.min(100, fun9 / 7200 * 100)}%"></i></div><div class="st-l">${lim ? "Screen time today · games " + mins(fun9) + " of " + mins(lim * 60) : "Screen time today"}</div></div>
     <div class="card stat9"><div class="big9 tab">${(dev.devices || []).filter(x => x.status !== "Offline").length}<small>/ ${(dev.devices || []).length}</small></div><div class="track9"><i style="width:${(dev.devices || []).length ? (dev.devices.filter(x => x.status !== "Offline").length / dev.devices.length * 100) : 0}%"></i></div><div class="st-l">Devices online</div></div>
     ${t.total ? `<div class="card b-full"><div class="row between"><b>Today's mix</b><button class="btn sm" data-goto9="activity">Timeline</button></div><div class="mix" style="margin-top:10px">${seg}</div><div class="mix-key">${Object.keys(BADGE).map(b => `<span><i class="b-${b}"></i>${BADGE[b]} <span class="tab">${mins((t.sums || {})[b] || 0)}</span></span>`).join("")}</div></div>` : ""}
     ${par ? `<div class="card b-full sw9"><label class="tg"><div class="grow"><b>Pause all devices</b><div class="muted small">${allLocked ? "Every child's devices are locked." : "Locks every child's phone and computer for an hour."}</div></div><input type="checkbox" id="pall" ${allLocked ? "checked" : ""}></label>

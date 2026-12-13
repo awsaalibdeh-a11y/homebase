@@ -257,7 +257,7 @@ static class Native
 
 class App : ApplicationContext
 {
-    public const int Build = 34;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
+    public const int Build = 35;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
     const string DefaultServer = "https://opal-production-a971c0d2.up.railway.app";      // Opal moved to Railway (the old Render address still works: same family database)
     const string OldServer = "https://homebase-family.onrender.com";
     const int ActiveSeconds = 150;
@@ -853,7 +853,7 @@ class App : ApplicationContext
         if (action == null && GameInFront()) { Log("held a pop-up while a full-screen game is in front: " + title); return; }     // a window on top can knock a game out of full screen
         try { if (sync != null && sync.IsHandleCreated) sync.BeginInvoke(new Action(delegate { try { Toast.Show(title, text, seconds, action, onAction); } catch (Exception e) { Log("toast: " + e.Message); } })); } catch { }
     }
-    int Total() { int t = 0; foreach (var v in apps.Values) { int s; int.TryParse(v[2], out s); t += s; } return t; }
+    int Total() { int t = 0; foreach (var v in apps.Values) { if (v[1] == "work" || v[1] == "misc") continue; int s; int.TryParse(v[2], out s); t += s; } return t; }    // playing, watching and social only (limits)
     static string Duration(int sec) { int m = sec / 60; return m >= 60 ? (m / 60) + " h " + (m % 60).ToString("00") + " min" : m + " min"; }
 
     void DropCurrent()
@@ -1111,9 +1111,11 @@ class App : ApplicationContext
             path = Native.PathOf((int)pid);                                      // never p.MainModule: that reads the game's memory
         }
         if (name == "LockApp" || name == "LogonUI" || name == "SearchHost" || name == "explorer") return;
+        if (Array.IndexOf(SystemUi, name.ToLower()) >= 0) { nowDoing = "Windows itself - not counted"; return; }      // the Snipping Tool overlay, Start, the taskbar: not a game, not anyone's time
         string[] c = Classify(name, title, path);
         if (c == null && Array.IndexOf(NotGames, name.ToLower()) < 0 && Array.IndexOf(Browsers, name.ToLower()) < 0 && (D3DFullScreen() || (full && path != null && !Regex.IsMatch(path, "\\\\(Windows|Microsoft Office|Office1\\d)\\\\", RegexOptions.IgnoreCase))))
             c = new[] { "pc:" + name.ToLower(), name, "play" };                                 // Windows says it is a full-screen game
+        if (c == null) c = WorkOrMisc(name, title, path);                                    // everything else counts too, as Work or Misc (never towards game limits)
         lastFgName = name;
         bool active = c != null && (c[2] == "watch" ? (idle <= ActiveSeconds || full) : idle <= ActiveSeconds);
         if (Environment.GetEnvironmentVariable("HB_DEBUG") != null) Log("fg=" + name + " title=\"" + title + "\" idle=" + (int)idle + " full=" + full + " class=" + (c == null ? "none" : c[2]) + " active=" + active);
@@ -1135,6 +1137,22 @@ class App : ApplicationContext
     static bool D3DFullScreen() { try { int st; return SHQueryUserNotificationState(out st) == 0 && st == 3; } catch { return false; } }    // 3 = a full-screen game is running
 
     static readonly Regex GameSites = new Regex("Poki|CrazyGames|Miniclip|itch\\.io|Friv|Y8 Games|Kongregate|Coolmath ?Games|Krunker|Slither\\.io|Agar\\.io|Roblox|Minecraft|Shell Shockers|1v1\\.LOL|Geoguessr|Chess\\.com|Lichess|Wordle|Kahoot|Gimkit|Blooket|PlayStation|Xbox Cloud|GeForce NOW|Steam|Epic Games|Game", RegexOptions.IgnoreCase);
+    static readonly string[] SystemUi = { "snippingtool", "screenclippinghost", "shellexperiencehost", "startmenuexperiencehost", "textinputhost", "searchapp", "searchui", "applicationframehost", "systemsettings", "lockapp", "logonui", "pickerhost", "rundll32", "consent", "dwm", "homebasetracker" };
+    static readonly string[] WorkApps = { "winword", "excel", "powerpnt", "onenote", "onenotem", "outlook", "olk", "acrobat", "acrord32", "code", "cursor", "devenv", "teams", "ms-teams", "zoom", "notepad", "notepad++", "claude", "chatgpt", "windowsterminal", "powershell", "pwsh", "cmd", "wsl", "idea64", "pycharm64", "rider64", "webstorm64", "studio64", "sublime_text", "obsidian", "notion", "figma", "photoshop", "illustrator", "afterfx", "premiere pro", "blender", "unity", "unityhub", "gimp", "krita", "soffice", "swriter", "scalc", "simpress", "wps", "et", "wpp", "calc", "mspaint", "slack", "mstsc", "anydesk", "teamviewer", "python", "pythonw", "git-bash", "mintty", "capcut", "obs64", "audacity", "davinci resolve", "resolve" };
+    static readonly Regex WorkSites = new Regex("Google (Docs|Sheets|Slides|Classroom|Drive|Forms)|Classroom|Canvas|Moodle|Schoology|Blackboard|Khan Academy|Quizlet|Wikipedia|GitHub|Stack Overflow|ChatGPT|Claude|Gemini|Copilot|Notion|Office|Microsoft (Word|Excel|PowerPoint|Teams|365)|Outlook|Gmail|Coursera|Udemy|edX|Duolingo|Brilliant|W3Schools|MDN|Replit|Codecademy|Desmos|GeoGebra|Wolfram|Grammarly|Canva|Figma|Railway|Render|localhost|Opal", RegexOptions.IgnoreCase);
+    static string[] WorkOrMisc(string proc, string title, string path)
+    {
+        string n = proc.ToLower();
+        if (Array.IndexOf(Browsers, n) >= 0)
+            return WorkSites.IsMatch(title ?? "") ? new[] { "pc:web:work", "Work & school sites", "work" } : new[] { "pc:web:other", "Other websites", "misc" };
+        if (Array.IndexOf(WorkApps, n) >= 0) return new[] { "pc:" + n, Nice(proc, path), "work" };
+        return new[] { "pc:" + n, Nice(proc, path), "misc" };
+    }
+    static string Nice(string proc, string path)
+    {
+        try { if (path != null) { string d = FileVersionInfo.GetVersionInfo(path).FileDescription; if (!string.IsNullOrWhiteSpace(d) && d.Length <= 40) return d.Trim(); } } catch { }
+        return proc.Length > 0 ? char.ToUpper(proc[0]) + proc.Substring(1) : proc;
+    }
     static readonly string[] NotGames = { "winword", "excel", "powerpnt", "onenote", "outlook", "acrobat", "acrord32", "code", "devenv", "teams", "zoom", "mstsc", "anydesk", "teamviewer", "notepad", "mspaint", "obs64", "claude", "explorer", "taskmgr", "cmd", "powershell", "windowsterminal", "slack", "discord" };
     public static readonly Dictionary<string, string[]> CustomPicks = new Dictionary<string, string[]>();     // apps the family told us count (process name -> { label, category })
 

@@ -245,7 +245,8 @@ def member_view(m, viewer=None):
         else:
             day = time.strftime("%Y-%m-%d", time.gmtime(time.time() - (m["tz_offset"] or 0) * 60))
             rows = db.many(select(db.screentime).where(db.screentime.c.member_id == m["id"], db.screentime.c.day == day).order_by(db.screentime.c.sec.desc()))
-            out["screen"] = {"hidden": False, "today": sum(r["sec"] for r in rows), "top": (rows[0]["label"] or rows[0]["pkg"]) if rows else ""}
+            out["screen"] = {"hidden": False, "today": sum(r["sec"] for r in rows), "fun": sum(r["sec"] for r in rows if r["cat"] in LIMITED),
+                             "work": sum(r["sec"] for r in rows if r["cat"] == "work"), "top": (rows[0]["label"] or rows[0]["pkg"]) if rows else ""}
     if viewer and (viewer["id"] == m["id"] or (m["role"] == "child" and viewer["role"] == "parent")):      # a linked computer that goes quiet is visible to the family; you always see your own
         out["devices"] = [{"id": d["id"], "name": d["name"], "kind": d["kind"], "last_seen": d["last_seen"], "status": d["status"] or "", "version": d["version"] or ""}
                           for d in db.many(select(db.devices).where(db.devices.c.member_id == m["id"]).order_by(db.devices.c.id)) if d["kind"] != "signin"]
@@ -1322,7 +1323,8 @@ def admin_lift(lid):
 
 # ---------------------------------------------------------------- screen time: only active playing or watching, never idle or study time
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-CATS = ("play", "watch", "social")
+CATS = ("play", "watch", "social", "work", "misc")
+LIMITED = ("play", "watch", "social")              # what daily limits, nudges and "time's up" count; work and misc never do
 
 
 NUDGE_EVERY = 20 * 60                                          # a friendly nudge for every 20 minutes of actual playing or watching
@@ -1340,7 +1342,7 @@ def nudge_text(m, count, total):
 
 
 def day_total(member_id, day):
-    return sum(r["sec"] for r in db.many(select(db.screentime).where(db.screentime.c.member_id == member_id, db.screentime.c.day == day)))
+    return sum(r["sec"] for r in db.many(select(db.screentime).where(db.screentime.c.member_id == member_id, db.screentime.c.day == day)) if r["cat"] in LIMITED)
 
 
 SCREEN_ACTIVE = {}                                                    # (member, device) -> last time leisure minutes grew there

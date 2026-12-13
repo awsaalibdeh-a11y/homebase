@@ -43,6 +43,8 @@ def classify(label, pkg, cat):
         return "productive", "Schoolwork and learning"
     if re.search(CREATIVE, t):
         return "creative", "Making things"
+    if cat == "work":
+        return "productive", "Work and school"
     if re.search(SOCIAL, t) or cat == "social":
         return "social", "Messaging and social"
     if re.search(SHORTS, t):
@@ -51,7 +53,7 @@ def classify(label, pkg, cat):
         return "passive", "Watching videos"
     if re.search(BROWSER, t):
         return "passive", "Web browsing"
-    return "passive", "Games" if cat == "play" else "Other apps"
+    return "passive", "Games" if cat == "play" else "Other apps"          # misc lands here
 
 
 def register(core):
@@ -212,7 +214,7 @@ def register(core):
             by.setdefault(r["day"], []).append(r)
         if c.get("rollover") and lim and today.weekday() >= 5:      # at the weekend: unused weekday minutes (Mon-Fri this week), at most 30 in all
             monday = today - datetime.timedelta(days=today.weekday())
-            left = sum(max(0, lim - sum(r["sec"] for r in by.get((monday + datetime.timedelta(days=i)).isoformat(), [])) / 60)
+            left = sum(max(0, lim - sum(r["sec"] for r in by.get((monday + datetime.timedelta(days=i)).isoformat(), []) if r["cat"] in core.LIMITED) / 60)
                        for i in range(5) if by.get((monday + datetime.timedelta(days=i)).isoformat()))
             left = int(min(30, left) // 5 * 5)
             if left:
