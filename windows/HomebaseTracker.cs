@@ -257,7 +257,7 @@ static class Native
 
 class App : ApplicationContext
 {
-    public const int Build = 35;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
+    public const int Build = 36;                                             // bump with windows/BUILD on the server; computers update themselves when the server's is higher
     const string DefaultServer = "https://opal-production-a971c0d2.up.railway.app";      // Opal moved to Railway (the old Render address still works: same family database)
     const string OldServer = "https://homebase-family.onrender.com";
     const int ActiveSeconds = 150;
@@ -1137,7 +1137,7 @@ class App : ApplicationContext
     static bool D3DFullScreen() { try { int st; return SHQueryUserNotificationState(out st) == 0 && st == 3; } catch { return false; } }    // 3 = a full-screen game is running
 
     static readonly Regex GameSites = new Regex("Poki|CrazyGames|Miniclip|itch\\.io|Friv|Y8 Games|Kongregate|Coolmath ?Games|Krunker|Slither\\.io|Agar\\.io|Roblox|Minecraft|Shell Shockers|1v1\\.LOL|Geoguessr|Chess\\.com|Lichess|Wordle|Kahoot|Gimkit|Blooket|PlayStation|Xbox Cloud|GeForce NOW|Steam|Epic Games|Game", RegexOptions.IgnoreCase);
-    static readonly string[] SystemUi = { "snippingtool", "screenclippinghost", "shellexperiencehost", "startmenuexperiencehost", "textinputhost", "searchapp", "searchui", "applicationframehost", "systemsettings", "lockapp", "logonui", "pickerhost", "rundll32", "consent", "dwm", "homebasetracker" };
+    static readonly string[] SystemUi = { "snippingtool", "screenclippinghost", "shellexperiencehost", "startmenuexperiencehost", "textinputhost", "searchapp", "searchui", "applicationframehost", "systemsettings", "lockapp", "logonui", "pickerhost", "rundll32", "consent", "dwm" };
     static readonly string[] WorkApps = { "winword", "excel", "powerpnt", "onenote", "onenotem", "outlook", "olk", "acrobat", "acrord32", "code", "cursor", "devenv", "teams", "ms-teams", "zoom", "notepad", "notepad++", "claude", "chatgpt", "windowsterminal", "powershell", "pwsh", "cmd", "wsl", "idea64", "pycharm64", "rider64", "webstorm64", "studio64", "sublime_text", "obsidian", "notion", "figma", "photoshop", "illustrator", "afterfx", "premiere pro", "blender", "unity", "unityhub", "gimp", "krita", "soffice", "swriter", "scalc", "simpress", "wps", "et", "wpp", "calc", "mspaint", "slack", "mstsc", "anydesk", "teamviewer", "python", "pythonw", "git-bash", "mintty", "capcut", "obs64", "audacity", "davinci resolve", "resolve" };
     static readonly Regex WorkSites = new Regex("Google (Docs|Sheets|Slides|Classroom|Drive|Forms)|Classroom|Canvas|Moodle|Schoology|Blackboard|Khan Academy|Quizlet|Wikipedia|GitHub|Stack Overflow|ChatGPT|Claude|Gemini|Copilot|Notion|Office|Microsoft (Word|Excel|PowerPoint|Teams|365)|Outlook|Gmail|Coursera|Udemy|edX|Duolingo|Brilliant|W3Schools|MDN|Replit|Codecademy|Desmos|GeoGebra|Wolfram|Grammarly|Canva|Figma|Railway|Render|localhost|Opal", RegexOptions.IgnoreCase);
     static string[] WorkOrMisc(string proc, string title, string path)
@@ -1145,6 +1145,7 @@ class App : ApplicationContext
         string n = proc.ToLower();
         if (Array.IndexOf(Browsers, n) >= 0)
             return WorkSites.IsMatch(title ?? "") ? new[] { "pc:web:work", "Work & school sites", "work" } : new[] { "pc:web:other", "Other websites", "misc" };
+        if (n == "homebasetracker") return new[] { "pc:opal", "Opal", "misc" };
         if (Array.IndexOf(WorkApps, n) >= 0) return new[] { "pc:" + n, Nice(proc, path), "work" };
         return new[] { "pc:" + n, Nice(proc, path), "misc" };
     }
